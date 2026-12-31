@@ -1,0 +1,138 @@
+name: iOS Build (Unsigned IPA)
+
+on:
+  push:
+    branches: [main, 'claude/**', 'codex/**']
+    tags: ['v*']
+  pull_request:
+    branches: [main]
+    paths:
+      - 'shared/web-bridge/**'
+      - 'apps/ios/**'
+      - '.github/workflows/ios-build.yml'
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+jobs:
+  check:
+    name: Check iOS Project Presence
+    runs-on: ubuntu-latest
+    outputs:
+      has_ios: ${{ steps.check.outputs.has_ios }}
+    steps:
+      - name: Checkout repository
+        uses: actions/checkout@v4
+
+      - name: Check whether iOS XcodeGen project exists
+        id: check
+        run: |
+          if [ -f apps/ios/project.yml ]; then
+            echo "has_ios=true" >> "$GITHUB_OUTPUT"
+          else
+            echo "has_ios=false" >> "$GITHUB_OUTPUT"
+            echo "apps/ios/project.yml not present yet (Claude Wave 2 lane); skipping macos-latest build."
+          fi
+
+  ios:
+    name: Build Unsigned iPadOS/iOS IPA (macos-latest)
+    needs: check
+    if: needs.check.outputs.has_ios == 'true'
+    runs-on: macos-latest
+    steps:
+      - name: Checkout repository
+        uses: actions/checkout@v4
+
+      - name: Set up Node.js 22
+        uses: actions/setup-node@v4
+        with:
+          node-version: '22'
+          cache: npm
+          cache-dependency-path: shared/web-bridge/package-lock.json
+
+      - name: Build and verify shared web-bridge assets
+        working-directory: shared/web-bridge
+        run: |
+          npm ci
+          npm run build
+          npm run check:assets
+
+      - name: Install XcodeGen
+        run: brew install xcodegen
+
+      - name: Generate Xcode project
+        working-directory: apps/ios
+        run: xcodegen generate
+
+      - name: Run unit tests on iOS Simulator (if DevDeckTests target exists)
+        working-directory: apps/ios
+        run: |
+          if xcodebuild -project DevDeck.xcodeproj -list | grep -q "DevDeckTests"; then
+            SIM_NAME="$(xcrun simctl list devices available | grep -E 'iPad .* \(.*\)' | head -n 1 | sed -E 's/^[[:space:]]*([^()]+[^[:space:]])[[:space:]]+\(.*/\1/')"
+            if [ -z "$SIM_NAME" ]; then
+              SIM_NAME="$(xcrun simctl list devices available | grep -E 'iPhone .* \(.*\)' | head -n 1 | sed -E 's/^[[:space:]]*([^()]+[^[:space:]])[[:space:]]+\(.*/\1/')"
+            fi
+            echo "Running tests on simulator: $SIM_NAME"
+            xcodebuild test \
+              -project DevDeck.xcodeproj \
+              -scheme DevDeck \
+              -destination "platform=iOS Simulator,name=$SIM_NAME" \
+              CODE_SIGNING_ALLOWED=NO
+          else
+            echo "No DevDeckTests target yet; skipping simulator test step."
+          fi
+
+      - name: Build unsigned Release app for iphoneos
+        working-directory: apps/ios
+        run: |
+          xcodebuild build \
+            -project DevDeck.xcodeproj \
+            -scheme DevDeck \
+            -configuration Release \
+            -sdk iphoneos \
+            -derivedDataPath build/DerivedData \
+            CODE_SIGNING_ALLOWED=NO \
+            CODE_SIGNING_REQUIRED=NO \
+            CODE_SIGN_IDENTITY=""
+
+      - name: Package DevDeck-iOS-unsigned.ipa
+        run: |
+          mkdir -p build_ipa/Payload
+          APP_PATH="$(find apps/ios/build/DerivedData/Build/Products/Release-iphoneos -maxdepth 1 -name '*.app' | head -n 1)"
+          if [ -z "$APP_PATH" ]; then
+            echo "Failed to locate compiled .app bundle."
+            exit 1
+          fi
+          cp -R "$APP_PATH" build_ipa/Payload/
+          cd build_ipa && zip -qry ../DevDeck-iOS-unsigned.ipa Payload
+
+      - name: Upload unsigned IPA artifact
+        uses: actions/upload-artifact@v4
+        with:
+          name: DevDeck-iOS-unsigned-ipa
+          path: DevDeck-iOS-unsigned.ipa
+          retention-days: 30
+
+  release:
+    name: Attach Unsigned iOS IPA to Release
+    needs: [check, ios]
+    if: startsWith(github.ref, 'refs/tags/v') && needs.check.outputs.has_ios == 'true'
+    runs-on: ubuntu-latest
+    permissions:
+      contents: write
+    steps:
+      - name: Download unsigned IPA artifact
+        uses: actions/download-artifact@v4
+        with:
+          name: DevDeck-iOS-unsigned-ipa
+          path: .
+
+      - name: Upload IPA to GitHub Release
+        env:
+          GH_TOKEN: ${{ github.token }}
+          REPO: ${{ github.repository }}
+          TAG: ${{ github.ref_name }}
+        run: |
+          gh release view "$TAG" -R "$REPO" >/dev/null 2>&1 || gh release create "$TAG" -R "$REPO" --generate-notes
+          gh release upload "$TAG" DevDeck-iOS-unsigned.ipa -R "$REPO" --clobber

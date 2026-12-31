@@ -1,0 +1,43 @@
+# Node / TypeScript
+node_modules/
+shared/web-bridge/dist/
+*.tsbuildinfo
+npm-debug.log*
+
+# Environment & Secrets
+.env
+.env.local
+.env.*.local
+*.pem
+*.key
+!self-hosting/**/.env.example
+
+# Xcode / iOS / iPadOS
+DerivedData/
+*.xcodeproj/xcuserdata/
+*.xcworkspace/xcuserdata/
+*.moved-aside
+*.ipa
+*.xcarchive
+*.dSYM.zip
+*.dSYM
+build/
+.build/
+
+# Gradle / Android
+.gradle/
+apps/android/build/
+apps/android/app/build/
+apps/android/local.properties
+local.properties
+*.keystore
+*.jks
+*.apk
+*.aab
+.idea/
+
+# OS / Editor
+.DS_Store
+Thumbs.db
+*.swp
+*~
