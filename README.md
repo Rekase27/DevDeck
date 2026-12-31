@@ -1,6 +1,6 @@
 # DevDeck
 
-Open-source developer browser, Remote IDE shell, native SSH terminal, built-in Web Inspector, zero-API-key AI companion, and Markdown second-brain companion for **iPadOS 17+**, **iOS**, and **Android** — plus plug-and-play self-hosting starter kits.
+Developer browser, Remote IDE shell, native SSH terminal, built-in Web Inspector, zero-API-key AI companion, and Markdown second-brain companion for **iPadOS 17+**, **iOS**, and **Android** — plus plug-and-play self-hosting starter kits.
 
 DevDeck does **not** try to compile code locally on your tablet. Your code runs remotely (GitHub Codespaces or your own self-hosted `code-server` / Coder / Gitpod / SSH server), while DevDeck gives it a keyboard-first native shell with OS-level shortcut passthrough (`Cmd+W`, `Cmd+P`, `Cmd+Shift+P`, `Esc`, `` Ctrl+` ``).
 
@@ -55,4 +55,4 @@ This repository is developed collaboratively by **Antigravity**, **Claude**, and
 
 ## License
 
-Released under the [MIT License](LICENSE).
+No license — all rights reserved.
