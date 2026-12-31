@@ -1,0 +1,64 @@
+name: CI
+
+on:
+  push:
+    branches: [main, 'antigravity/**', 'claude/**', 'codex/**']
+  pull_request:
+    branches: [main]
+
+permissions:
+  contents: read
+
+jobs:
+  web-bridge:
+    name: Shared Web Bridge (typecheck, test, build, asset check)
+    runs-on: ubuntu-latest
+    defaults:
+      run:
+        working-directory: shared/web-bridge
+    steps:
+      - name: Checkout repository
+        uses: actions/checkout@v4
+
+      - name: Set up Node.js 22
+        uses: actions/setup-node@v4
+        with:
+          node-version: '22'
+          cache: npm
+          cache-dependency-path: shared/web-bridge/package-lock.json
+
+      - name: Install dependencies
+        run: npm ci
+
+      - name: Verify (typecheck, test, build, check:assets)
+        run: npm run verify
+
+  self-hosting-validate:
+    name: Validate Self-Hosting Kits
+    runs-on: ubuntu-latest
+    steps:
+      - name: Checkout repository
+        uses: actions/checkout@v4
+
+      - name: Validate Docker Compose kits and setup script
+        run: |
+          found=0
+          for compose in self-hosting/*/docker-compose.yml; do
+            [ -f "$compose" ] || continue
+            found=1
+            kit_dir="$(dirname "$compose")"
+            env_file="$kit_dir/.env.example"
+            echo "Validating $compose"
+            if [ -f "$env_file" ]; then
+              docker compose --env-file "$env_file" -f "$compose" config --quiet
+            else
+              docker compose -f "$compose" config --quiet
+            fi
+          done
+
+          if [ -f self-hosting/setup.sh ]; then
+            echo "Checking syntax of self-hosting/setup.sh"
+            bash -n self-hosting/setup.sh
+          elif [ "$found" -eq 0 ]; then
+            echo "No self-hosting kits present yet (scheduled for Wave 2); skipping."
+          fi
