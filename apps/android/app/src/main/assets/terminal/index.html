@@ -1,0 +1,177 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="UTF-8" />
+<meta name="viewport" content="width=device-width, initial-scale=1.0, maximum-scale=1.0, user-scalable=no" />
+<title>DevDeck SSH Terminal</title>
+<style>
+  * { box-sizing: border-box; margin: 0; padding: 0; }
+  html, body {
+    width: 100%;
+    height: 100%;
+    background: #090E1A;
+    color: #E2E8F0;
+    font-family: ui-monospace, 'Roboto Mono', monospace;
+    overflow: hidden;
+  }
+  #terminal {
+    width: 100%;
+    height: 100%;
+    padding: 10px 12px;
+    overflow-y: auto;
+    white-space: pre-wrap;
+    word-break: break-all;
+    font-size: 13px;
+    line-height: 1.4;
+    outline: none;
+  }
+  #input-proxy {
+    position: fixed;
+    opacity: 0;
+    left: -9999px;
+    top: 0;
+  }
+  .c-red { color: #FB7185; }
+  .c-green { color: #34D399; }
+  .c-yellow { color: #FBBF24; }
+  .c-blue { color: #38BDF8; }
+  .c-magenta { color: #A78BFA; }
+  .c-cyan { color: #2DD4BF; }
+  .c-dim { color: #94A3B8; }
+  .c-bold { font-weight: 700; }
+</style>
+</head>
+<body>
+<div id="terminal" tabindex="0" aria-label="SSH Terminal Output"></div>
+<textarea id="input-proxy" autocapitalize="off" autocomplete="off" autocorrect="off" spellcheck="false"></textarea>
+<script>
+(function () {
+  const term = document.getElementById('terminal');
+  const proxy = document.getElementById('input-proxy');
+  const MAX_NODES = 1200;
+
+  function send(data) {
+    if (window.DevDeckSshBridge && typeof window.DevDeckSshBridge.sendInput === 'function') {
+      window.DevDeckSshBridge.sendInput(data);
+    }
+  }
+
+  function reportResize() {
+    const cols = Math.max(40, Math.floor((window.innerWidth - 24) / 7.8));
+    const rows = Math.max(12, Math.floor((window.innerHeight - 20) / 18.2));
+    if (window.DevDeckSshBridge && typeof window.DevDeckSshBridge.onResize === 'function') {
+      window.DevDeckSshBridge.onResize(cols, rows);
+    }
+  }
+
+  function escapeHtml(s) {
+    return s.replace(/&/g, '&amp;').replace(/</g, '&lt;').replace(/>/g, '&gt;');
+  }
+
+  function stripAndFormatAnsi(raw) {
+    // Handle clear screen sequence
+    if (raw.indexOf('\x1b[2J') !== -1) {
+      term.innerHTML = '';
+      raw = raw.split('\x1b[2J').pop();
+    }
+    // Strip OSC and non-SGR CSI sequences
+    let cleaned = raw
+      .replace(/\x1b\][^\x07\x1b]*(?:\x07|\x1b\\)/g, '')
+      .replace(/\x1b\[[0-9;?]*[A-HJ-Za-ln-z]/g, '')
+      .replace(/\r\n/g, '\n')
+      .replace(/\r/g, '\n');
+
+    const parts = cleaned.split(/(\x1b\[[0-9;]*m)/g);
+    let cls = '';
+    let html = '';
+    for (const part of parts) {
+      const m = part.match(/^\x1b\[([0-9;]*)m$/);
+      if (m) {
+        const codes = m[1].split(';').map((n) => parseInt(n || '0', 10));
+        for (const c of codes) {
+          if (c === 0) cls = '';
+          else if (c === 1) cls += ' c-bold';
+          else if (c === 2) cls += ' c-dim';
+          else if (c === 31 || c === 91) cls = 'c-red';
+          else if (c === 32 || c === 92) cls = 'c-green';
+          else if (c === 33 || c === 93) cls = 'c-yellow';
+          else if (c === 34 || c === 94) cls = 'c-blue';
+          else if (c === 35 || c === 95) cls = 'c-magenta';
+          else if (c === 36 || c === 96) cls = 'c-cyan';
+        }
+      } else if (part) {
+        const safe = escapeHtml(part);
+        html += cls ? '<span class="' + cls.trim() + '">' + safe + '</span>' : safe;
+      }
+    }
+    return html;
+  }
+
+  window.__devdeckTerm = {
+    append: function (b64) {
+      try {
+        const binary = atob(b64);
+        const bytes = new Uint8Array(binary.length);
+        for (let i = 0; i < binary.length; i++) bytes[i] = binary.charCodeAt(i);
+        const text = new TextDecoder('utf-8', { fatal: false }).decode(bytes);
+        const span = document.createElement('span');
+        span.innerHTML = stripAndFormatAnsi(text);
+        term.appendChild(span);
+        while (term.childNodes.length > MAX_NODES) {
+          term.removeChild(term.firstChild);
+        }
+        term.scrollTop = term.scrollHeight;
+      } catch (e) {
+        // Ignore decode errors
+      }
+    },
+    clear: function () {
+      term.innerHTML = '';
+    },
+    focusInput: function () {
+      proxy.focus();
+    }
+  };
+
+  term.addEventListener('click', function () {
+    proxy.focus();
+  });
+
+  proxy.addEventListener('input', function () {
+    if (proxy.value) {
+      send(proxy.value);
+      proxy.value = '';
+    }
+  });
+
+  proxy.addEventListener('keydown', function (e) {
+    if (e.ctrlKey && e.key.length === 1) {
+      const code = e.key.toUpperCase().charCodeAt(0) - 64;
+      if (code >= 1 && code <= 26) {
+        e.preventDefault();
+        send(String.fromCharCode(code));
+        return;
+      }
+    }
+    const special = {
+      Enter: '\r',
+      Backspace: '\x7f',
+      Tab: '\t',
+      Escape: '\x1b',
+      ArrowUp: '\x1b[A',
+      ArrowDown: '\x1b[B',
+      ArrowRight: '\x1b[C',
+      ArrowLeft: '\x1b[D'
+    };
+    if (special[e.key]) {
+      e.preventDefault();
+      send(special[e.key]);
+    }
+  });
+
+  window.addEventListener('resize', reportResize);
+  setTimeout(reportResize, 120);
+})();
+</script>
+</body>
+</html>
