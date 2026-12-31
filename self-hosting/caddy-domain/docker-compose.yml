@@ -1,0 +1,49 @@
+services:
+  caddy:
+    image: caddy:2-alpine
+    container_name: devdeck-caddy
+    restart: unless-stopped
+    ports:
+      - "80:80"
+      - "443:443"
+      - "443:443/udp"
+    environment:
+      - DEVDECK_DOMAIN=${DEVDECK_DOMAIN:?Set DEVDECK_DOMAIN in .env}
+    volumes:
+      - ./Caddyfile:/etc/caddy/Caddyfile:ro
+      - caddy-data:/data
+      - caddy-config:/config
+    networks:
+      - devdeck-internal
+    depends_on:
+      - code-server
+
+  code-server:
+    image: codercom/code-server:latest
+    container_name: devdeck-code-server-domain
+    restart: unless-stopped
+    expose:
+      - "8080"
+    environment:
+      - HASHED_PASSWORD=${CODE_SERVER_HASHED_PASSWORD:?Set CODE_SERVER_HASHED_PASSWORD in .env}
+      - TZ=${TZ:-UTC}
+    command:
+      - --bind-addr
+      - 0.0.0.0:8080
+      - --auth
+      - password
+      - /home/coder/project
+    volumes:
+      - code-server-config:/home/coder/.config
+      - ${WORKSPACE_DIR:-./workspace}:/home/coder/project
+    networks:
+      - devdeck-internal
+
+networks:
+  devdeck-internal:
+    driver: bridge
+
+volumes:
+  caddy-data:
+  caddy-config:
+  code-server-config:

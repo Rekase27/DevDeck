@@ -1,0 +1,21 @@
+services:
+  openssh:
+    image: lscr.io/linuxserver/openssh-server:latest
+    container_name: devdeck-ssh-sidecar
+    restart: unless-stopped
+    environment:
+      - PUID=${PUID:-1000}
+      - PGID=${PGID:-1000}
+      - TZ=${TZ:-UTC}
+      - USER_NAME=${SSH_USER:-dev}
+      - PASSWORD_ACCESS=false
+      - PUBLIC_KEY=${SSH_PUBLIC_KEY:?Set SSH_PUBLIC_KEY in .env}
+      - SUDO_ACCESS=false
+    volumes:
+      - ssh-config:/config
+      - ${WORKSPACE_DIR:-./workspace}:/workspace
+    ports:
+      - "${SSH_PORT:-2222}:2222"
+
+volumes:
+  ssh-config:
