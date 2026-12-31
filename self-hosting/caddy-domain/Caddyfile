@@ -1,0 +1,14 @@
+{$DEVDECK_DOMAIN} {
+	encode gzip zstd
+
+	header {
+		X-Content-Type-Options nosniff
+		Referrer-Policy strict-origin-when-cross-origin
+		Strict-Transport-Security "max-age=31536000; includeSubDomains"
+	}
+
+	reverse_proxy code-server:8080 {
+		header_up Host {host}
+		header_up X-Real-IP {remote_host}
+	}
+}
