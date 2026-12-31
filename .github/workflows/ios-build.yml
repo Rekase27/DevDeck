@@ -19,6 +19,8 @@ jobs:
   ios:
     name: Build Unsigned iPadOS/iOS IPA (macos-latest)
     runs-on: macos-latest
+    outputs:
+      has_ios: ${{ steps.check.outputs.has_ios }}
     steps:
       - name: Checkout repository
         uses: actions/checkout@v4
@@ -111,12 +113,25 @@ jobs:
           path: DevDeck-iOS-unsigned.ipa
           retention-days: 30
 
-      - name: Attach unsigned IPA to GitHub Release on version tags
-        if: steps.check.outputs.has_ios == 'true' && startsWith(github.ref, 'refs/tags/v')
-        permissions:
-          contents: write
+  release:
+    name: Attach Unsigned iOS IPA to Release
+    needs: ios
+    if: startsWith(github.ref, 'refs/tags/v') && needs.ios.outputs.has_ios == 'true'
+    runs-on: ubuntu-latest
+    permissions:
+      contents: write
+    steps:
+      - name: Download unsigned IPA artifact
+        uses: actions/download-artifact@v4
+        with:
+          name: DevDeck-iOS-unsigned-ipa
+          path: .
+
+      - name: Upload IPA to GitHub Release
         env:
           GH_TOKEN: ${{ github.token }}
+          REPO: ${{ github.repository }}
+          TAG: ${{ github.ref_name }}
         run: |
-          gh release view "$GITHUB_REF_NAME" >/dev/null 2>&1 || gh release create "$GITHUB_REF_NAME" --generate-notes
-          gh release upload "$GITHUB_REF_NAME" DevDeck-iOS-unsigned.ipa --clobber
+          gh release view "$TAG" -R "$REPO" >/dev/null 2>&1 || gh release create "$TAG" -R "$REPO" --generate-notes
+          gh release upload "$TAG" DevDeck-iOS-unsigned.ipa -R "$REPO" --clobber

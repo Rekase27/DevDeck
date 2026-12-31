@@ -19,6 +19,8 @@ jobs:
   android:
     name: Build & Test Android APK
     runs-on: ubuntu-latest
+    outputs:
+      has_android: ${{ steps.check.outputs.has_android }}
     steps:
       - name: Checkout repository
         uses: actions/checkout@v4
@@ -79,12 +81,25 @@ jobs:
           path: DevDeck-android.apk
           retention-days: 30
 
-      - name: Attach APK to GitHub Release on version tags
-        if: steps.check.outputs.has_android == 'true' && startsWith(github.ref, 'refs/tags/v')
-        permissions:
-          contents: write
+  release:
+    name: Attach Android APK to Release
+    needs: android
+    if: startsWith(github.ref, 'refs/tags/v') && needs.android.outputs.has_android == 'true'
+    runs-on: ubuntu-latest
+    permissions:
+      contents: write
+    steps:
+      - name: Download Android APK artifact
+        uses: actions/download-artifact@v4
+        with:
+          name: DevDeck-android-apk
+          path: .
+
+      - name: Upload APK to GitHub Release
         env:
           GH_TOKEN: ${{ github.token }}
+          REPO: ${{ github.repository }}
+          TAG: ${{ github.ref_name }}
         run: |
-          gh release view "$GITHUB_REF_NAME" >/dev/null 2>&1 || gh release create "$GITHUB_REF_NAME" --generate-notes
-          gh release upload "$GITHUB_REF_NAME" DevDeck-android.apk --clobber
+          gh release view "$TAG" -R "$REPO" >/dev/null 2>&1 || gh release create "$TAG" -R "$REPO" --generate-notes
+          gh release upload "$TAG" DevDeck-android.apk -R "$REPO" --clobber
