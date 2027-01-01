@@ -4,6 +4,9 @@ struct WorkspacesSheetView: View {
     @ObservedObject var viewModel: DevDeckViewModel
     @Environment(\.dismiss) private var dismiss
 
+    @State private var showAddServer = false
+    @State private var showAddSsh = false
+
     @State private var serverName = ""
     @State private var serverUrl = ""
     @State private var sshName = ""
@@ -15,122 +18,206 @@ struct WorkspacesSheetView: View {
 
     var body: some View {
         NavigationStack {
-            Form {
+            List {
+                // 1. GitHub Codespaces
                 Section {
                     if let user = viewModel.githubUser {
                         HStack {
-                            Text("Connected as @\(user)").font(.caption).foregroundStyle(DevDeckPalette.sky)
+                            Circle()
+                                .fill(DevDeckPalette.success)
+                                .frame(width: 7, height: 7)
+                            Text("Signed in as @\(user)")
+                                .font(.caption)
+                                .foregroundStyle(DevDeckPalette.textSecondary)
                             Spacer()
-                            Button("Refresh") { viewModel.refreshGitHubState() }.font(.caption)
+                            Button("Refresh") { viewModel.refreshGitHubState() }
+                                .font(.caption.weight(.medium))
                         }
                     } else {
-                        Text("Add a GitHub PAT in Settings to manage Codespaces.")
-                            .font(.caption).foregroundStyle(DevDeckPalette.textMuted)
-                    }
-                    ForEach(viewModel.codespaces) { cs in
                         HStack {
-                            VStack(alignment: .leading) {
-                                Text(cs.displayName).font(.subheadline.bold())
-                                Text("\(cs.repository) · \(cs.state)").font(.caption2).foregroundStyle(DevDeckPalette.textMuted)
+                            Text("Add a GitHub token in Settings to list your Codespaces.")
+                                .font(.caption)
+                                .foregroundStyle(DevDeckPalette.textSecondary)
+                            Spacer()
+                            Button("Settings") {
+                                dismiss()
+                                viewModel.showSettings = true
+                            }
+                            .font(.caption.weight(.medium))
+                        }
+                    }
+
+                    ForEach(viewModel.codespaces) { cs in
+                        let isOnline = cs.state.lowercased() == "available"
+                        HStack(spacing: 10) {
+                            Circle()
+                                .fill(isOnline ? DevDeckPalette.success : DevDeckPalette.textMuted)
+                                .frame(width: 8, height: 8)
+                            VStack(alignment: .leading, spacing: 2) {
+                                Text(cs.displayName)
+                                    .font(.subheadline.weight(.medium))
+                                Text("\(cs.repository) · \(cs.state)")
+                                    .font(.caption)
+                                    .foregroundStyle(DevDeckPalette.textMuted)
                             }
                             Spacer()
+                            Button(isOnline ? "Stop" : "Start") {
+                                if isOnline {
+                                    viewModel.stopCodespace(cs.name)
+                                } else {
+                                    viewModel.startCodespace(cs.name)
+                                }
+                            }
+                            .buttonStyle(.bordered)
+                            .font(.caption)
+
                             Button("Open") {
                                 viewModel.openTab(title: cs.displayName, url: cs.webUrl, type: .remoteIDE)
                                 dismiss()
                             }
-                            if cs.state.lowercased() == "available" {
-                                Button("Stop") { viewModel.stopCodespace(cs.name) }
-                            } else {
-                                Button("Start") { viewModel.startCodespace(cs.name) }
-                            }
+                            .buttonStyle(.borderedProminent)
+                            .font(.caption)
                         }
                     }
                 } header: {
                     Text("GitHub Codespaces")
                 }
 
-                Section("Custom Remote IDEs (code-server, Coder, Gitpod)") {
-                    ForEach(viewModel.servers) { srv in
-                        HStack {
-                            VStack(alignment: .leading) {
-                                Text(srv.name).font(.subheadline.bold())
-                                Text(srv.url).font(.caption2).foregroundStyle(DevDeckPalette.textMuted)
-                            }
-                            Spacer()
-                            Button("Open") {
-                                viewModel.openTab(title: srv.name, url: srv.url, type: .remoteIDE)
-                                dismiss()
+                // 2. Self-Hosted Remote IDEs
+                Section {
+                    if viewModel.servers.isEmpty {
+                        Text("No saved servers yet. Add your code-server, Coder, or Gitpod URL.")
+                            .font(.caption)
+                            .foregroundStyle(DevDeckPalette.textMuted)
+                    } else {
+                        ForEach(viewModel.servers) { srv in
+                            HStack {
+                                VStack(alignment: .leading, spacing: 2) {
+                                    Text(srv.name)
+                                        .font(.subheadline.weight(.medium))
+                                    Text(srv.url)
+                                        .font(.caption)
+                                        .foregroundStyle(DevDeckPalette.textMuted)
+                                        .lineLimit(1)
+                                }
+                                Spacer()
+                                Button("Open") {
+                                    viewModel.openTab(title: srv.name, url: srv.url, type: .remoteIDE)
+                                    dismiss()
+                                }
+                                .buttonStyle(.borderedProminent)
+                                .font(.caption)
                             }
                         }
-                    }
-                    .onDelete { offsets in
-                        for idx in offsets { viewModel.deleteCustomServer(viewModel.servers[idx].id) }
+                        .onDelete { offsets in
+                            for idx in offsets { viewModel.deleteCustomServer(viewModel.servers[idx].id) }
+                        }
                     }
 
-                    TextField("Server Label", text: $serverName)
-                    TextField("https://code.example.com or *.ts.net", text: $serverUrl)
-                        .textInputAutocapitalization(.never)
-                        .autocorrectionDisabled()
-                    Button("Save Custom Server") {
-                        guard !serverName.isEmpty, !serverUrl.isEmpty else { return }
-                        viewModel.addCustomServer(name: serverName, url: serverUrl)
-                        serverName = ""
-                        serverUrl = ""
+                    DisclosureGroup("Add Remote IDE Server", isExpanded: $showAddServer) {
+                        TextField("Name (e.g. Homelab)", text: $serverName)
+                        TextField("https://code.example.ts.net", text: $serverUrl)
+                            .textInputAutocapitalization(.never)
+                            .autocorrectionDisabled()
+                        Button("Save Server") {
+                            guard !serverName.isEmpty, !serverUrl.isEmpty else { return }
+                            viewModel.addCustomServer(name: serverName, url: serverUrl)
+                            serverName = ""
+                            serverUrl = ""
+                            showAddServer = false
+                        }
+                        .buttonStyle(.borderedProminent)
+                        .disabled(serverName.isEmpty || serverUrl.isEmpty)
                     }
+                } header: {
+                    Text("Self-Hosted IDEs")
+                } footer: {
+                    Text("Connect unlimited code-server, Coder, or Gitpod instances over HTTPS or Tailscale.")
                 }
 
-                Section("SSH Servers (Keychain + TOFU)") {
-                    ForEach(viewModel.sshProfiles) { profile in
-                        HStack {
-                            VStack(alignment: .leading) {
-                                Text(profile.name).font(.subheadline.bold())
-                                Text("\(profile.username)@\(profile.host):\(profile.port)").font(.caption2).foregroundStyle(DevDeckPalette.textMuted)
-                            }
-                            Spacer()
-                            Button("Connect") {
-                                viewModel.openTab(title: "SSH: \(profile.name)", url: "", type: .ssh, sshProfileId: profile.id)
-                                dismiss()
+                // 3. SSH Terminals
+                Section {
+                    if viewModel.sshProfiles.isEmpty {
+                        Text("No SSH hosts saved yet.")
+                            .font(.caption)
+                            .foregroundStyle(DevDeckPalette.textMuted)
+                    } else {
+                        ForEach(viewModel.sshProfiles) { profile in
+                            HStack {
+                                VStack(alignment: .leading, spacing: 2) {
+                                    Text(profile.name)
+                                        .font(.subheadline.weight(.medium))
+                                    Text("\(profile.username)@\(profile.host):\(profile.port)")
+                                        .font(.caption.monospaced())
+                                        .foregroundStyle(DevDeckPalette.textMuted)
+                                }
+                                Spacer()
+                                Button("Connect") {
+                                    viewModel.openTab(title: profile.name, url: "", type: .ssh, sshProfileId: profile.id)
+                                    dismiss()
+                                }
+                                .buttonStyle(.borderedProminent)
+                                .font(.caption)
                             }
                         }
-                    }
-                    .onDelete { offsets in
-                        for idx in offsets { viewModel.deleteSshProfile(viewModel.sshProfiles[idx].id) }
+                        .onDelete { offsets in
+                            for idx in offsets { viewModel.deleteSshProfile(viewModel.sshProfiles[idx].id) }
+                        }
                     }
 
-                    TextField("SSH Label", text: $sshName)
-                    TextField("Host / Tailscale IP", text: $sshHost)
-                        .textInputAutocapitalization(.never)
-                        .autocorrectionDisabled()
-                    TextField("Port", text: $sshPort)
-                    TextField("Username", text: $sshUser)
-                        .textInputAutocapitalization(.never)
-                        .autocorrectionDisabled()
-                    Picker("Auth", selection: $sshAuthType) {
-                        Text("Ed25519 Key").tag(SshAuthType.privateKey)
-                        Text("Password").tag(SshAuthType.password)
-                    }
-                    .pickerStyle(.segmented)
-                    TextField(sshAuthType == .privateKey ? "OpenSSH Ed25519 Private Key" : "Password", text: $sshSecret, axis: .vertical)
-                        .lineLimit(3...6)
-                        .textInputAutocapitalization(.never)
-                        .autocorrectionDisabled()
-                    Button("Save SSH Profile") {
-                        guard !sshName.isEmpty, !sshHost.isEmpty, !sshSecret.isEmpty else { return }
-                        let profile = SshProfile(
-                            name: sshName,
-                            host: sshHost,
-                            port: Int(sshPort) ?? 22,
-                            username: sshUser.isEmpty ? "dev" : sshUser,
-                            authType: sshAuthType
+                    DisclosureGroup("Add SSH Host", isExpanded: $showAddSsh) {
+                        TextField("Label (e.g. Prod VPS)", text: $sshName)
+                        TextField("Host or Tailscale IP", text: $sshHost)
+                            .textInputAutocapitalization(.never)
+                            .autocorrectionDisabled()
+                        HStack {
+                            TextField("Username", text: $sshUser)
+                                .textInputAutocapitalization(.never)
+                                .autocorrectionDisabled()
+                            TextField("Port", text: $sshPort)
+                                .frame(width: 72)
+                        }
+                        Picker("Authentication", selection: $sshAuthType) {
+                            Text("Ed25519 Key").tag(SshAuthType.privateKey)
+                            Text("Password").tag(SshAuthType.password)
+                        }
+                        .pickerStyle(.segmented)
+                        TextField(
+                            sshAuthType == .privateKey ? "Paste OpenSSH Ed25519 Private Key" : "Password",
+                            text: $sshSecret,
+                            axis: .vertical
                         )
-                        viewModel.addSshProfile(profile, secret: sshSecret)
-                        sshName = ""
-                        sshHost = ""
-                        sshSecret = ""
+                        .lineLimit(3...5)
+                        .textInputAutocapitalization(.never)
+                        .autocorrectionDisabled()
+
+                        Button("Save SSH Host") {
+                            guard !sshName.isEmpty, !sshHost.isEmpty, !sshSecret.isEmpty else { return }
+                            let profile = SshProfile(
+                                name: sshName,
+                                host: sshHost,
+                                port: Int(sshPort) ?? 22,
+                                username: sshUser.isEmpty ? "dev" : sshUser,
+                                authType: sshAuthType
+                            )
+                            viewModel.addSshProfile(profile, secret: sshSecret)
+                            sshName = ""
+                            sshHost = ""
+                            sshSecret = ""
+                            showAddSsh = false
+                        }
+                        .buttonStyle(.borderedProminent)
+                        .disabled(sshName.isEmpty || sshHost.isEmpty || sshSecret.isEmpty)
                     }
+                } header: {
+                    Text("SSH Terminals")
+                } footer: {
+                    Text("Keys and passwords are stored in Apple Keychain with Trust-On-First-Use host verification.")
                 }
             }
-            .navigationTitle("Workspaces & SSH")
+            .listStyle(.insetGrouped)
+            .navigationTitle("Workspaces")
+            .navigationBarTitleDisplayMode(.inline)
             .toolbar {
                 ToolbarItem(placement: .confirmationAction) {
                     Button("Done") { dismiss() }

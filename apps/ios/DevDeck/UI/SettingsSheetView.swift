@@ -15,59 +15,100 @@ struct SettingsSheetView: View {
     @State private var aiModel = ""
     @State private var aiApiKey = ""
     @State private var importJson = ""
+    @State private var showImportField = false
 
     var body: some View {
         NavigationStack {
             Form {
-                Section("GitHub Auth (Apple Keychain)") {
-                    Text(viewModel.hasGitHubToken ? "Status: GitHub token stored in Keychain." : "Status: No GitHub token saved.")
-                        .font(.caption).foregroundStyle(.secondary)
-                    SecureField("GitHub PAT (codespace + repo scopes)", text: $githubToken)
-                    Button("Save Token to Keychain") {
-                        guard !githubToken.isEmpty else { return }
-                        viewModel.saveGitHubToken(githubToken)
-                        githubToken = ""
+                Section {
+                    HStack(spacing: 8) {
+                        Circle()
+                            .fill(viewModel.hasGitHubToken ? DevDeckPalette.success : DevDeckPalette.textMuted)
+                            .frame(width: 8, height: 8)
+                        Text(viewModel.hasGitHubToken ? "GitHub token saved in Keychain" : "Not connected yet")
+                            .font(.subheadline)
+                            .foregroundStyle(DevDeckPalette.textSecondary)
                     }
+                    SecureField("Paste GitHub Personal Access Token", text: $githubToken)
+                    if !githubToken.isEmpty {
+                        Button("Save Token to Keychain") {
+                            viewModel.saveGitHubToken(githubToken)
+                            githubToken = ""
+                        }
+                        .buttonStyle(.borderedProminent)
+                    }
+                } header: {
+                    Text("GitHub Account")
+                } footer: {
+                    Text("Used for GitHub Codespaces and your ATLAS vault repository. Stored securely in Apple Keychain.")
                 }
 
-                Section("ATLAS Second Brain (Configurable)") {
-                    TextField("ATLAS PWA URL (https://your-atlas-pwa.example.com)", text: $atlasPwaUrl)
-                        .textInputAutocapitalization(.never).autocorrectionDisabled()
-                    TextField("Vault Repo (your-username/your-atlas-vault)", text: $atlasVaultRepo)
-                        .textInputAutocapitalization(.never).autocorrectionDisabled()
+                Section {
+                    TextField("ATLAS App URL (optional)", text: $atlasPwaUrl)
+                        .textInputAutocapitalization(.never)
+                        .autocorrectionDisabled()
+                    TextField("Vault Repo (owner/repo)", text: $atlasVaultRepo)
+                        .textInputAutocapitalization(.never)
+                        .autocorrectionDisabled()
                     TextField("Branch", text: $atlasVaultBranch)
-                        .textInputAutocapitalization(.never).autocorrectionDisabled()
-                    TextField("Default Clip Folder", text: $atlasClipFolder)
-                        .textInputAutocapitalization(.never).autocorrectionDisabled()
+                        .textInputAutocapitalization(.never)
+                        .autocorrectionDisabled()
+                    TextField("Clip Folder", text: $atlasClipFolder)
+                        .textInputAutocapitalization(.never)
+                        .autocorrectionDisabled()
+                } header: {
+                    Text("ATLAS Second Brain")
+                } footer: {
+                    Text("DevDeck only creates new notes in your clip folder and never deletes or overwrites existing notes.")
                 }
 
-                Section("Security & Reliability") {
+                Section {
                     Toggle("Keep Screen Awake", isOn: $keepAwake)
-                    Toggle("Face ID / Touch ID App Lock", isOn: $biometricLock)
+                    Toggle("Require Face ID / Touch ID", isOn: $biometricLock)
+                } header: {
+                    Text("Device & Security")
+                } footer: {
+                    Text("Keep Screen Awake prevents SSH and Remote IDE connections from dropping while you work.")
                 }
 
-                Section("Optional Ollama / OpenAI-Compatible AI") {
+                Section {
                     TextField("Endpoint URL (e.g. http://host:11434/v1)", text: $aiEndpoint)
-                        .textInputAutocapitalization(.never).autocorrectionDisabled()
+                        .textInputAutocapitalization(.never)
+                        .autocorrectionDisabled()
                     TextField("Model Name", text: $aiModel)
-                        .textInputAutocapitalization(.never).autocorrectionDisabled()
-                    SecureField("Optional API Key (Keychain)", text: $aiApiKey)
+                        .textInputAutocapitalization(.never)
+                        .autocorrectionDisabled()
+                    SecureField("API Key (optional)", text: $aiApiKey)
+                } header: {
+                    Text("Local / Custom AI (Optional)")
+                } footer: {
+                    Text("Claude Pro and ChatGPT Plus work directly in the AI drawer without any API key.")
                 }
 
-                Section("Local JSON Backup (Free-ID Sideload Friendly)") {
-                    Button("Copy JSON Backup to Clipboard") {
+                Section {
+                    Button("Copy Workspace Backup JSON") {
                         viewModel.exportBackupJson()
                     }
-                    TextField("Paste Backup JSON to Import", text: $importJson, axis: .vertical)
-                        .lineLimit(2...4)
-                    Button("Import Backup JSON") {
-                        guard !importJson.isEmpty else { return }
-                        viewModel.importBackupJson(importJson)
-                        importJson = ""
+                    DisclosureGroup("Restore from Backup JSON", isExpanded: $showImportField) {
+                        TextField("Paste JSON backup here", text: $importJson, axis: .vertical)
+                            .lineLimit(3...5)
+                            .font(.caption.monospaced())
+                        Button("Import Backup") {
+                            guard !importJson.isEmpty else { return }
+                            viewModel.importBackupJson(importJson)
+                            importJson = ""
+                            showImportField = false
+                        }
+                        .disabled(importJson.isEmpty)
                     }
+                } header: {
+                    Text("Backup & Restore")
+                } footer: {
+                    Text("Saves your servers, bookmarks, and preferences locally. Tokens and SSH keys stay in Keychain.")
                 }
             }
             .navigationTitle("Settings")
+            .navigationBarTitleDisplayMode(.inline)
             .toolbar {
                 ToolbarItem(placement: .cancellationAction) {
                     Button("Cancel") { dismiss() }

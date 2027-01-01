@@ -8,6 +8,8 @@ private struct PersistentAIWebView: UIViewRepresentable {
         let config = WKWebViewConfiguration()
         config.websiteDataStore = .default()
         let wv = WKWebView(frame: .zero, configuration: config)
+        wv.isOpaque = false
+        wv.backgroundColor = .clear
         if let url = URL(string: urlString) {
             wv.load(URLRequest(url: url))
         }
@@ -26,64 +28,116 @@ struct AISideDrawerView: View {
     @State private var promptText = ""
 
     var body: some View {
-        VStack(alignment: .leading, spacing: 8) {
+        VStack(alignment: .leading, spacing: 12) {
+            // Calm drawer header
             HStack {
-                Text("AI Side Drawer (Pro / Plus)")
-                    .font(.headline)
-                    .foregroundStyle(DevDeckPalette.rose)
+                Label("AI Assistant", systemImage: "sparkles")
+                    .font(.subheadline.weight(.semibold))
+                    .foregroundStyle(DevDeckPalette.textPrimary)
                 Spacer()
-                Button("Close") { viewModel.sideDrawer = .none }
-                    .font(.caption)
+                Button {
+                    withAnimation(.easeOut(duration: 0.16)) {
+                        viewModel.sideDrawer = .none
+                    }
+                } label: {
+                    Image(systemName: "xmark")
+                        .font(.system(size: 12, weight: .semibold))
+                        .foregroundStyle(DevDeckPalette.textSecondary)
+                        .frame(width: 26, height: 26)
+                        .background(DevDeckPalette.surfaceElevated)
+                        .clipShape(Circle())
+                }
+                .buttonStyle(.plain)
             }
 
+            // Simple 3-way switch
             Picker("Provider", selection: $viewModel.aiProvider) {
-                Text("Claude Pro").tag("claude")
-                Text("ChatGPT Plus").tag("chatgpt")
-                Text("Ollama / API").tag("optional_api")
+                Text("Claude").tag("claude")
+                Text("ChatGPT").tag("chatgpt")
+                Text("Local").tag("optional_api")
             }
             .pickerStyle(.segmented)
 
-            HStack(spacing: 6) {
-                Button("Bundle & Copy Context") {
-                    viewModel.copyForAgent(openAiDrawer: true)
-                }
-                .buttonStyle(.borderedProminent)
-                .font(.caption2)
+            // One-tap context bundler with clear explanation
+            VStack(alignment: .leading, spacing: 6) {
+                HStack(spacing: 8) {
+                    Button {
+                        viewModel.copyForAgent(openAiDrawer: true)
+                    } label: {
+                        Label("Copy Page Context", systemImage: "doc.on.clipboard")
+                            .font(.caption.weight(.medium))
+                            .frame(maxWidth: .infinity)
+                            .padding(.vertical, 8)
+                    }
+                    .buttonStyle(.borderedProminent)
 
-                ShareLink(item: viewModel.inspector.lastAgentBundle ?? "DevDeck context") {
-                    Label("Share", systemImage: "square.and.arrow.up")
-                        .font(.caption2)
+                    ShareLink(item: viewModel.inspector.lastAgentBundle ?? "DevDeck context") {
+                        Image(systemName: "square.and.arrow.up")
+                            .font(.system(size: 13, weight: .medium))
+                            .foregroundStyle(DevDeckPalette.textPrimary)
+                            .frame(width: 34, height: 34)
+                            .background(DevDeckPalette.surfaceElevated)
+                            .clipShape(RoundedRectangle(cornerRadius: 8, style: .continuous))
+                            .overlay(
+                                RoundedRectangle(cornerRadius: 8, style: .continuous)
+                                    .stroke(DevDeckPalette.border, lineWidth: 1)
+                            )
+                    }
                 }
-                .buttonStyle(.bordered)
+
+                Text("Copies URL, selection & console errors so you can paste straight into chat.")
+                    .font(.caption2)
+                    .foregroundStyle(DevDeckPalette.textMuted)
             }
 
             if viewModel.aiProvider == "optional_api" {
-                TextEditor(text: $promptText)
-                    .frame(height: 90)
-                    .scrollContentBackground(.hidden)
-                    .background(DevDeckPalette.bg)
-                    .clipShape(RoundedRectangle(cornerRadius: 8))
+                VStack(alignment: .leading, spacing: 10) {
+                    TextEditor(text: $promptText)
+                        .frame(height: 96)
+                        .scrollContentBackground(.hidden)
+                        .padding(8)
+                        .background(DevDeckPalette.bg)
+                        .clipShape(RoundedRectangle(cornerRadius: 10, style: .continuous))
+                        .overlay(
+                            RoundedRectangle(cornerRadius: 10, style: .continuous)
+                                .stroke(DevDeckPalette.border, lineWidth: 1)
+                        )
 
-                Button(viewModel.aiLoading ? "Running..." : "Send to Ollama / Endpoint") {
-                    guard !promptText.isEmpty else { return }
-                    viewModel.runOptionalAiPrompt(promptText)
-                }
-                .buttonStyle(.borderedProminent)
-                .disabled(viewModel.aiLoading)
+                    Button {
+                        guard !promptText.isEmpty else { return }
+                        viewModel.runOptionalAiPrompt(promptText)
+                    } label: {
+                        Text(viewModel.aiLoading ? "Thinking..." : "Send Prompt")
+                            .font(.caption.weight(.medium))
+                            .frame(maxWidth: .infinity)
+                            .padding(.vertical, 8)
+                    }
+                    .buttonStyle(.borderedProminent)
+                    .disabled(viewModel.aiLoading || promptText.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty)
 
-                ScrollView {
-                    Text(viewModel.aiOptionalResponse.isEmpty ? "Configure an Ollama (Tailscale) or OpenAI-compatible URL in Settings to use automated prompts." : viewModel.aiOptionalResponse)
-                        .font(.caption)
-                        .foregroundStyle(DevDeckPalette.textPrimary)
+                    ScrollView {
+                        Text(
+                            viewModel.aiOptionalResponse.isEmpty
+                                ? "Set an Ollama or OpenAI-compatible URL in Settings to chat with local models."
+                                : viewModel.aiOptionalResponse
+                        )
+                        .font(.callout)
+                        .lineSpacing(4)
+                        .foregroundStyle(viewModel.aiOptionalResponse.isEmpty ? DevDeckPalette.textMuted : DevDeckPalette.textPrimary)
                         .frame(maxWidth: .infinity, alignment: .leading)
+                    }
                 }
             } else {
                 let targetUrl = viewModel.aiProvider == "claude" ? "https://claude.ai" : "https://chatgpt.com"
                 PersistentAIWebView(urlString: targetUrl)
-                    .clipShape(RoundedRectangle(cornerRadius: 8))
+                    .clipShape(RoundedRectangle(cornerRadius: 10, style: .continuous))
+                    .overlay(
+                        RoundedRectangle(cornerRadius: 10, style: .continuous)
+                            .stroke(DevDeckPalette.border, lineWidth: 1)
+                    )
             }
         }
-        .padding(10)
+        .padding(14)
         .background(DevDeckPalette.surface)
     }
 }

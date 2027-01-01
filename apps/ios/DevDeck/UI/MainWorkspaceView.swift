@@ -16,6 +16,7 @@ struct MainWorkspaceView: View {
             }
         }
         .preferredColorScheme(.dark)
+        .tint(DevDeckPalette.accent)
         .sheet(isPresented: $viewModel.showOmnibar) {
             CommandOmnibarView(viewModel: viewModel)
         }
@@ -32,11 +33,16 @@ struct MainWorkspaceView: View {
             NavigationStack {
                 ScrollView {
                     Text(item.markdown)
-                        .font(.body)
-                        .padding()
-                        .frame(maxWidth: .infinity, alignment: .leading)
+                        .font(.system(.body, design: .serif))
+                        .lineSpacing(6)
+                        .foregroundStyle(DevDeckPalette.textPrimary)
+                        .padding(24)
+                        .frame(maxWidth: 700, alignment: .leading)
+                        .frame(maxWidth: .infinity)
                 }
+                .background(DevDeckPalette.bg)
                 .navigationTitle("Reader View")
+                .navigationBarTitleDisplayMode(.inline)
                 .toolbar {
                     ToolbarItem(placement: .confirmationAction) {
                         Button("Done") { viewModel.readerMarkdown = nil }
@@ -46,32 +52,53 @@ struct MainWorkspaceView: View {
         }
         .alert(item: $viewModel.hostKeyPrompt) { prompt in
             Alert(
-                title: Text(prompt.isMismatch ? "WARNING: SSH Host Key Changed!" : "Trust SSH Host Key?"),
+                title: Text(prompt.isMismatch ? "SSH Host Key Changed" : "Trust SSH Host?"),
                 message: Text(
                     prompt.isMismatch
-                        ? "Host \(prompt.host):\(prompt.port) presented a DIFFERENT key.\nExpected: \(prompt.expectedFingerprint ?? "")\nReceived: \(prompt.fingerprint)"
-                        : "Host \(prompt.host):\(prompt.port)\nSHA-256: \(prompt.fingerprint)"
+                        ? "\(prompt.host):\(prompt.port) presented a different key.\n\nExpected: \(prompt.expectedFingerprint ?? "")\nReceived: \(prompt.fingerprint)"
+                        : "\(prompt.host):\(prompt.port)\nFingerprint: \(prompt.fingerprint)"
                 ),
-                primaryButton: .destructive(Text(prompt.isMismatch ? "Trust New Key" : "Trust & Pin")) {
+                primaryButton: .destructive(Text(prompt.isMismatch ? "Trust New Key" : "Trust & Connect")) {
                     prompt.onDecision(true)
                 },
-                secondaryButton: .cancel(Text("Reject")) {
+                secondaryButton: .cancel(Text("Cancel")) {
                     prompt.onDecision(false)
                 }
             )
         }
     }
 
+    // MARK: - Lock Screen
+
     private var lockScreen: some View {
-        VStack(spacing: 16) {
-            Image(systemName: "lock.shield.fill")
-                .font(.system(size: 44))
-                .foregroundStyle(DevDeckPalette.sky)
-            Text("DevDeck is Locked")
-                .font(.title2.bold())
+        VStack(spacing: 20) {
+            Image(systemName: "lock.fill")
+                .font(.system(size: 32, weight: .medium))
                 .foregroundStyle(DevDeckPalette.textPrimary)
-            Button("Unlock with Face ID / Touch ID") {
+                .frame(width: 68, height: 68)
+                .background(DevDeckPalette.surfaceElevated)
+                .clipShape(RoundedRectangle(cornerRadius: 18, style: .continuous))
+                .overlay(
+                    RoundedRectangle(cornerRadius: 18, style: .continuous)
+                        .stroke(DevDeckPalette.border, lineWidth: 1)
+                )
+
+            VStack(spacing: 6) {
+                Text("DevDeck Locked")
+                    .font(.title3.weight(.semibold))
+                    .foregroundStyle(DevDeckPalette.textPrimary)
+                Text("Authenticate to resume your workspace.")
+                    .font(.subheadline)
+                    .foregroundStyle(DevDeckPalette.textSecondary)
+            }
+
+            Button {
                 viewModel.unlockWithBiometrics()
+            } label: {
+                Label("Unlock with Face ID", systemImage: "faceid")
+                    .font(.subheadline.weight(.medium))
+                    .padding(.horizontal, 18)
+                    .padding(.vertical, 10)
             }
             .buttonStyle(.borderedProminent)
         }
@@ -82,210 +109,316 @@ struct MainWorkspaceView: View {
         }
     }
 
+    // MARK: - Unified Workspace Shell (No Cluttered Side Rail)
+
     private var workspaceShell: some View {
-        HStack(spacing: 0) {
-            if isRegularWidth && !viewModel.fullscreenIde {
-                leftRail
+        VStack(spacing: 0) {
+            if !viewModel.fullscreenIde {
+                unifiedHeaderBar
                 Divider().overlay(DevDeckPalette.border)
             }
 
-            VStack(spacing: 0) {
-                if !viewModel.fullscreenIde {
-                    topBar
-                    tabStrip
-                }
+            if let banner = viewModel.statusBanner {
+                statusToast(banner)
+            }
 
-                if let banner = viewModel.statusBanner {
-                    HStack {
-                        Text(banner)
-                            .font(.caption)
-                            .foregroundStyle(DevDeckPalette.sky)
-                            .lineLimit(2)
-                        Spacer()
-                        Button("Dismiss") { viewModel.statusBanner = nil }
-                            .font(.caption2)
-                    }
-                    .padding(.horizontal, 12)
-                    .padding(.vertical, 6)
-                    .background(DevDeckPalette.surfaceElevated)
-                }
-
-                HStack(spacing: 0) {
-                    ZStack(alignment: .topTrailing) {
-                        activeTabContent
-                        if viewModel.fullscreenIde {
-                            Button {
+            HStack(spacing: 0) {
+                ZStack(alignment: .topTrailing) {
+                    activeTabContent
+                    if viewModel.fullscreenIde {
+                        Button {
+                            withAnimation(.easeOut(duration: 0.18)) {
                                 viewModel.fullscreenIde = false
-                            } label: {
-                                Image(systemName: "arrow.down.right.and.arrow.up.left")
-                                    .padding(8)
-                                    .background(DevDeckPalette.surface.opacity(0.85))
-                                    .foregroundStyle(DevDeckPalette.sky)
-                                    .clipShape(Circle())
                             }
-                            .padding(10)
+                        } label: {
+                            Label("Exit Focus", systemImage: "arrow.down.right.and.arrow.up.left")
+                                .font(.caption.weight(.medium))
+                                .foregroundStyle(DevDeckPalette.textPrimary)
+                                .padding(.horizontal, 10)
+                                .padding(.vertical, 6)
+                                .background(DevDeckPalette.surfaceElevated.opacity(0.92))
+                                .clipShape(Capsule())
+                                .overlay(Capsule().stroke(DevDeckPalette.borderStrong, lineWidth: 1))
+                        }
+                        .buttonStyle(.plain)
+                        .padding(12)
+                    }
+                }
+                .frame(maxWidth: .infinity, maxHeight: .infinity)
+
+                if viewModel.sideDrawer != .none {
+                    Divider().overlay(DevDeckPalette.border)
+                    sideDrawerContent
+                        .frame(width: isRegularWidth ? 360 : nil)
+                        .frame(maxWidth: isRegularWidth ? 360 : .infinity, maxHeight: .infinity)
+                }
+            }
+
+            if viewModel.showTouchBar, let type = viewModel.activeTab?.type, (type == .remoteIDE || type == .ssh) {
+                Divider().overlay(DevDeckPalette.border)
+                TouchCodingBar(
+                    onKey: { shortcut, sshSeq in
+                        viewModel.sendTouchKey(shortcutId: shortcut, sshSequence: sshSeq)
+                    },
+                    onDismiss: {
+                        withAnimation(.easeOut(duration: 0.15)) {
+                            viewModel.showTouchBar = false
                         }
                     }
-                    .frame(maxWidth: .infinity, maxHeight: .infinity)
-
-                    if viewModel.sideDrawer != .none {
-                        Divider().overlay(DevDeckPalette.border)
-                        sideDrawerContent
-                            .frame(width: isRegularWidth ? 390 : nil)
-                            .frame(maxWidth: isRegularWidth ? 390 : .infinity, maxHeight: .infinity)
-                    }
-                }
-
-                if viewModel.showTouchBar, let type = viewModel.activeTab?.type, (type == .remoteIDE || type == .ssh) {
-                    TouchCodingBar { shortcut, sshSeq in
-                        viewModel.sendTouchKey(shortcutId: shortcut, sshSequence: sshSeq)
-                    }
-                }
+                )
             }
         }
         .background(DevDeckPalette.bg)
     }
 
-    private var leftRail: some View {
-        VStack(spacing: 16) {
-            railButton(icon: "terminal.fill", label: "IDEs", tint: DevDeckPalette.violet) {
-                viewModel.showWorkspaces = true
-            }
-            railButton(icon: "ladybug.fill", label: "Inspect", tint: DevDeckPalette.amber) {
-                viewModel.toggleSideDrawer(.inspector)
-            }
-            railButton(icon: "sparkles", label: "AI", tint: DevDeckPalette.rose) {
-                viewModel.toggleSideDrawer(.ai)
-            }
-            railButton(icon: "book.closed.fill", label: "ATLAS", tint: DevDeckPalette.teal) {
-                viewModel.toggleSideDrawer(.atlas)
-            }
-            railButton(icon: "rectangle.badge.plus", label: "Window", tint: DevDeckPalette.sky) {
-                openWindow(id: "workspace")
-            }
-            Spacer()
-            railButton(icon: "gearshape.fill", label: "Settings", tint: DevDeckPalette.textMuted) {
-                viewModel.showSettings = true
-            }
-        }
-        .padding(.vertical, 12)
-        .frame(width: 64)
-        .background(DevDeckPalette.surface)
-    }
+    // MARK: - Single Unified Header (Tabs + Omnibar + Companion Controls)
 
-    private func railButton(icon: String, label: String, tint: Color, action: @escaping () -> Void) -> some View {
-        Button(action: action) {
-            VStack(spacing: 4) {
-                Image(systemName: icon)
-                    .font(.system(size: 18))
-                    .foregroundStyle(tint)
-                Text(label)
-                    .font(.system(size: 10))
-                    .foregroundStyle(DevDeckPalette.textMuted)
-            }
-        }
-        .buttonStyle(.plain)
-    }
-
-    private var topBar: some View {
-        HStack(spacing: 8) {
-            if !isRegularWidth {
-                Button { viewModel.showWorkspaces = true } label: {
-                    Image(systemName: "terminal.fill").foregroundStyle(DevDeckPalette.violet)
-                }
-            }
-
-            Button { viewModel.showOmnibar = true } label: {
+    private var unifiedHeaderBar: some View {
+        HStack(spacing: 10) {
+            // Workspaces button
+            Button { viewModel.showWorkspaces = true } label: {
                 HStack(spacing: 6) {
-                    Image(systemName: "magnifyingglass").foregroundStyle(DevDeckPalette.textMuted)
-                    Text(viewModel.activeTab?.url.isEmpty == false ? viewModel.activeTab!.url : (viewModel.activeTab?.title ?? "⌘L Omnibar"))
-                        .font(.subheadline)
-                        .foregroundStyle(DevDeckPalette.textPrimary)
-                        .lineLimit(1)
-                    Spacer()
+                    Image(systemName: "square.stack.3d.up")
+                        .font(.system(size: 13, weight: .medium))
+                    if isRegularWidth {
+                        Text("Workspaces")
+                            .font(.system(size: 13, weight: .medium))
+                    }
                 }
+                .foregroundStyle(DevDeckPalette.textPrimary)
                 .padding(.horizontal, 10)
-                .padding(.vertical, 7)
-                .background(DevDeckPalette.bg)
-                .clipShape(RoundedRectangle(cornerRadius: 8))
+                .padding(.vertical, 6)
+                .background(DevDeckPalette.surfaceElevated)
+                .clipShape(RoundedRectangle(cornerRadius: 8, style: .continuous))
+                .overlay(
+                    RoundedRectangle(cornerRadius: 8, style: .continuous)
+                        .stroke(DevDeckPalette.border, lineWidth: 1)
+                )
             }
             .buttonStyle(.plain)
 
-            Button { if let id = viewModel.activeTab?.id { viewModel.webViewPool.reload(tabId: id) } } label: {
-                Image(systemName: "arrow.clockwise").foregroundStyle(DevDeckPalette.textMuted)
+            // Compact inline tabs
+            ScrollView(.horizontal, showsIndicators: false) {
+                HStack(spacing: 4) {
+                    ForEach(viewModel.tabs) { tab in
+                        tabPill(tab)
+                    }
+
+                    Button {
+                        viewModel.showOmnibar = true
+                    } label: {
+                        Image(systemName: "plus")
+                            .font(.system(size: 12, weight: .medium))
+                            .foregroundStyle(DevDeckPalette.textSecondary)
+                            .frame(width: 28, height: 28)
+                            .background(Color.clear)
+                            .clipShape(RoundedRectangle(cornerRadius: 7, style: .continuous))
+                    }
+                    .buttonStyle(.plain)
+                    .help("New Tab or Command (⌘L)")
+                }
             }
-            Button { viewModel.extractReaderView() } label: {
-                Image(systemName: "doc.plaintext").foregroundStyle(DevDeckPalette.textMuted)
-            }
-            Button { viewModel.showTouchBar.toggle() } label: {
-                Image(systemName: "keyboard").foregroundStyle(viewModel.showTouchBar ? DevDeckPalette.sky : DevDeckPalette.textMuted)
+            .frame(maxWidth: .infinity, alignment: .leading)
+
+            // Compact Omnibar pill (tap or ⌘L)
+            if isRegularWidth {
+                Button { viewModel.showOmnibar = true } label: {
+                    HStack(spacing: 6) {
+                        Image(systemName: "magnifyingglass")
+                            .font(.system(size: 11))
+                            .foregroundStyle(DevDeckPalette.textMuted)
+                        Text(compactDisplayAddress)
+                            .font(.system(size: 12))
+                            .foregroundStyle(DevDeckPalette.textSecondary)
+                            .lineLimit(1)
+                        Spacer(minLength: 4)
+                        Text("⌘L")
+                            .font(.system(size: 10, weight: .medium, design: .monospaced))
+                            .foregroundStyle(DevDeckPalette.textMuted)
+                            .padding(.horizontal, 5)
+                            .padding(.vertical, 2)
+                            .background(DevDeckPalette.surface)
+                            .clipShape(RoundedRectangle(cornerRadius: 4, style: .continuous))
+                    }
+                    .padding(.horizontal, 10)
+                    .padding(.vertical, 6)
+                    .frame(width: 220)
+                    .background(DevDeckPalette.bg)
+                    .clipShape(RoundedRectangle(cornerRadius: 8, style: .continuous))
+                    .overlay(
+                        RoundedRectangle(cornerRadius: 8, style: .continuous)
+                            .stroke(DevDeckPalette.border, lineWidth: 1)
+                    )
+                }
+                .buttonStyle(.plain)
             }
 
-            if !isRegularWidth {
-                Button { viewModel.toggleSideDrawer(.inspector) } label: {
-                    Image(systemName: "ladybug.fill").foregroundStyle(DevDeckPalette.amber)
-                }
-                Button { viewModel.toggleSideDrawer(.ai) } label: {
-                    Image(systemName: "sparkles").foregroundStyle(DevDeckPalette.rose)
-                }
-                Button { viewModel.toggleSideDrawer(.atlas) } label: {
-                    Image(systemName: "book.closed.fill").foregroundStyle(DevDeckPalette.teal)
-                }
-                Button { viewModel.showSettings = true } label: {
-                    Image(systemName: "gearshape.fill").foregroundStyle(DevDeckPalette.textMuted)
-                }
+            // Quiet companion drawer toggles: Inspect · AI · ATLAS
+            HStack(spacing: 2) {
+                companionButton(title: "Inspect", icon: "wrench.and.screwdriver", mode: .inspector)
+                companionButton(title: "AI", icon: "sparkles", mode: .ai)
+                companionButton(title: "ATLAS", icon: "book.closed", mode: .atlas)
             }
+            .padding(3)
+            .background(DevDeckPalette.bg)
+            .clipShape(RoundedRectangle(cornerRadius: 9, style: .continuous))
+            .overlay(
+                RoundedRectangle(cornerRadius: 9, style: .continuous)
+                    .stroke(DevDeckPalette.border, lineWidth: 1)
+            )
 
-            Button { viewModel.fullscreenIde = true } label: {
-                Image(systemName: "arrow.up.left.and.arrow.down.right").foregroundStyle(DevDeckPalette.sky)
+            // Clean overflow menu for secondary tools (keeps top bar uncluttered)
+            Menu {
+                Button {
+                    if let id = viewModel.activeTab?.id {
+                        viewModel.webViewPool.reload(tabId: id)
+                    }
+                } label: {
+                    Label("Reload Page", systemImage: "arrow.clockwise")
+                }
+
+                Button {
+                    viewModel.showOmnibar = true
+                } label: {
+                    Label("Open Command Bar (⌘L)", systemImage: "magnifyingglass")
+                }
+
+                Button {
+                    viewModel.extractReaderView()
+                } label: {
+                    Label("Reader View", systemImage: "doc.plaintext")
+                }
+
+                Button {
+                    viewModel.showTouchBar.toggle()
+                } label: {
+                    Label(viewModel.showTouchBar ? "Hide Touch Keys" : "Show Touch Keys", systemImage: "keyboard")
+                }
+
+                Button {
+                    withAnimation(.easeOut(duration: 0.18)) {
+                        viewModel.fullscreenIde = true
+                    }
+                } label: {
+                    Label("Focus Mode (Hide Bar)", systemImage: "arrow.up.left.and.arrow.down.right")
+                }
+
+                Divider()
+
+                Button {
+                    openWindow(id: "workspace")
+                } label: {
+                    Label("New Window", systemImage: "rectangle.badge.plus")
+                }
+
+                Button {
+                    viewModel.showSettings = true
+                } label: {
+                    Label("Settings", systemImage: "gearshape")
+                }
+            } label: {
+                Image(systemName: "ellipsis")
+                    .font(.system(size: 14, weight: .medium))
+                    .foregroundStyle(DevDeckPalette.textSecondary)
+                    .frame(width: 30, height: 30)
+                    .background(DevDeckPalette.surfaceElevated)
+                    .clipShape(RoundedRectangle(cornerRadius: 8, style: .continuous))
+                    .overlay(
+                        RoundedRectangle(cornerRadius: 8, style: .continuous)
+                            .stroke(DevDeckPalette.border, lineWidth: 1)
+                    )
             }
         }
-        .padding(.horizontal, 10)
+        .padding(.horizontal, 12)
         .padding(.vertical, 8)
         .background(DevDeckPalette.surface)
     }
 
-    private var tabStrip: some View {
-        ScrollView(.horizontal, showsIndicators: false) {
-            HStack(spacing: 6) {
-                ForEach(viewModel.tabs) { tab in
-                    let isActive = tab.id == viewModel.activeTab?.id
-                    HStack(spacing: 6) {
-                        Text(String(tab.title.prefix(24)))
-                            .font(.system(size: 12, weight: isActive ? .bold : .regular))
-                            .foregroundStyle(isActive ? tabAccent(tab.type) : DevDeckPalette.textMuted)
-                        if !tab.isPinned {
-                            Button {
-                                viewModel.closeTab(tab.id)
-                            } label: {
-                                Image(systemName: "xmark")
-                                    .font(.system(size: 10))
-                                    .foregroundStyle(DevDeckPalette.textMuted)
-                            }
-                            .buttonStyle(.plain)
-                        }
-                    }
-                    .padding(.horizontal, 10)
-                    .padding(.vertical, 6)
-                    .background(isActive ? DevDeckPalette.surfaceElevated : DevDeckPalette.surface)
-                    .clipShape(RoundedRectangle(cornerRadius: 8))
-                    .onTapGesture { viewModel.selectTab(tab.id) }
-                }
+    private func tabPill(_ tab: BrowserTab) -> some View {
+        let isActive = tab.id == viewModel.activeTab?.id
+        return HStack(spacing: 6) {
+            Image(systemName: tabIcon(tab.type))
+                .font(.system(size: 11, weight: .medium))
+                .foregroundStyle(isActive ? DevDeckPalette.accent : DevDeckPalette.textMuted)
 
+            Text(String(tab.title.prefix(20)))
+                .font(.system(size: 12, weight: isActive ? .semibold : .regular))
+                .foregroundStyle(isActive ? DevDeckPalette.textPrimary : DevDeckPalette.textSecondary)
+                .lineLimit(1)
+
+            if !tab.isPinned {
                 Button {
-                    viewModel.openTab(title: "New Tab", url: "https://github.com", type: .browser)
+                    viewModel.closeTab(tab.id)
                 } label: {
-                    Image(systemName: "plus")
-                        .foregroundStyle(DevDeckPalette.sky)
-                        .padding(6)
+                    Image(systemName: "xmark")
+                        .font(.system(size: 9, weight: .semibold))
+                        .foregroundStyle(DevDeckPalette.textMuted)
+                        .padding(3)
                 }
                 .buttonStyle(.plain)
             }
-            .padding(.horizontal, 8)
-            .padding(.vertical, 4)
         }
-        .background(DevDeckPalette.bg)
+        .padding(.horizontal, 10)
+        .padding(.vertical, 6)
+        .background(isActive ? DevDeckPalette.surfaceElevated : Color.clear)
+        .clipShape(RoundedRectangle(cornerRadius: 8, style: .continuous))
+        .overlay(
+            RoundedRectangle(cornerRadius: 8, style: .continuous)
+                .stroke(isActive ? DevDeckPalette.borderStrong : Color.clear, lineWidth: 1)
+        )
+        .contentShape(Rectangle())
+        .onTapGesture { viewModel.selectTab(tab.id) }
     }
+
+    private func companionButton(title: String, icon: String, mode: SideDrawerMode) -> some View {
+        let isSelected = viewModel.sideDrawer == mode
+        return Button {
+            withAnimation(.easeOut(duration: 0.16)) {
+                viewModel.toggleSideDrawer(mode)
+            }
+        } label: {
+            HStack(spacing: 5) {
+                Image(systemName: icon)
+                    .font(.system(size: 12, weight: .medium))
+                if isRegularWidth {
+                    Text(title)
+                        .font(.system(size: 12, weight: .medium))
+                }
+            }
+            .foregroundStyle(isSelected ? DevDeckPalette.textPrimary : DevDeckPalette.textSecondary)
+            .padding(.horizontal, isRegularWidth ? 9 : 8)
+            .padding(.vertical, 5)
+            .background(isSelected ? DevDeckPalette.surfaceElevated : Color.clear)
+            .clipShape(RoundedRectangle(cornerRadius: 6, style: .continuous))
+        }
+        .buttonStyle(.plain)
+    }
+
+    private func statusToast(_ message: String) -> some View {
+        HStack(spacing: 8) {
+            Circle()
+                .fill(DevDeckPalette.accent)
+                .frame(width: 6, height: 6)
+            Text(message)
+                .font(.caption)
+                .foregroundStyle(DevDeckPalette.textPrimary)
+                .lineLimit(2)
+            Spacer()
+            Button {
+                viewModel.statusBanner = nil
+            } label: {
+                Image(systemName: "xmark")
+                    .font(.system(size: 10, weight: .semibold))
+                    .foregroundStyle(DevDeckPalette.textSecondary)
+            }
+            .buttonStyle(.plain)
+        }
+        .padding(.horizontal, 14)
+        .padding(.vertical, 7)
+        .background(DevDeckPalette.surfaceElevated)
+    }
+
+    // MARK: - Active Tab Content & Calm Launchpad
 
     @ViewBuilder
     private var activeTabContent: some View {
@@ -309,12 +442,79 @@ struct MainWorkspaceView: View {
                 .id(tab.id)
             }
         } else {
-            VStack(spacing: 12) {
-                Text("No Open Tabs").foregroundStyle(DevDeckPalette.textMuted)
-                Button("Open Workspaces") { viewModel.showWorkspaces = true }
-                    .buttonStyle(.borderedProminent)
-            }
+            emptyLaunchpad
         }
+    }
+
+    private var emptyLaunchpad: some View {
+        VStack(spacing: 24) {
+            VStack(spacing: 6) {
+                Text("DevDeck")
+                    .font(.title2.weight(.semibold))
+                    .foregroundStyle(DevDeckPalette.textPrimary)
+                Text("Choose where you want to start.")
+                    .font(.subheadline)
+                    .foregroundStyle(DevDeckPalette.textSecondary)
+            }
+
+            HStack(spacing: 12) {
+                launchpadCard(
+                    icon: "terminal",
+                    title: "Workspaces",
+                    subtitle: "Codespaces, code-server, or SSH"
+                ) {
+                    viewModel.showWorkspaces = true
+                }
+
+                launchpadCard(
+                    icon: "globe",
+                    title: "Open URL",
+                    subtitle: "Browse or inspect any site (⌘L)"
+                ) {
+                    viewModel.showOmnibar = true
+                }
+
+                launchpadCard(
+                    icon: "book.closed",
+                    title: "ATLAS",
+                    subtitle: "Open your second brain notes"
+                ) {
+                    viewModel.toggleSideDrawer(.atlas)
+                }
+            }
+            .frame(maxWidth: 640)
+            .padding(.horizontal, 24)
+        }
+        .frame(maxWidth: .infinity, maxHeight: .infinity)
+        .background(DevDeckPalette.bg)
+    }
+
+    private func launchpadCard(icon: String, title: String, subtitle: String, action: @escaping () -> Void) -> some View {
+        Button(action: action) {
+            VStack(alignment: .leading, spacing: 10) {
+                Image(systemName: icon)
+                    .font(.system(size: 18, weight: .medium))
+                    .foregroundStyle(DevDeckPalette.accent)
+                VStack(alignment: .leading, spacing: 3) {
+                    Text(title)
+                        .font(.subheadline.weight(.semibold))
+                        .foregroundStyle(DevDeckPalette.textPrimary)
+                    Text(subtitle)
+                        .font(.caption)
+                        .foregroundStyle(DevDeckPalette.textSecondary)
+                        .multilineTextAlignment(.leading)
+                }
+            }
+            .padding(16)
+            .frame(maxWidth: .infinity, alignment: .leading)
+            .background(DevDeckPalette.surface)
+            .clipShape(RoundedRectangle(cornerRadius: 12, style: .continuous))
+            .overlay(
+                RoundedRectangle(cornerRadius: 12, style: .continuous)
+                    .stroke(DevDeckPalette.border, lineWidth: 1)
+            )
+        }
+        .buttonStyle(.plain)
     }
 
     @ViewBuilder
@@ -327,13 +527,22 @@ struct MainWorkspaceView: View {
         }
     }
 
-    private func tabAccent(_ type: TabType) -> Color {
+    private var compactDisplayAddress: String {
+        guard let tab = viewModel.activeTab else { return "Search or enter URL" }
+        if tab.url.isEmpty { return tab.title }
+        if let host = URL(string: tab.url)?.host, !host.isEmpty {
+            return host
+        }
+        return tab.url
+    }
+
+    private func tabIcon(_ type: TabType) -> String {
         switch type {
-        case .remoteIDE: return DevDeckPalette.violet
-        case .ssh: return DevDeckPalette.emerald
-        case .atlasPWA: return DevDeckPalette.teal
-        case .privateBrowser: return DevDeckPalette.amber
-        case .browser: return DevDeckPalette.sky
+        case .remoteIDE: return "chevron.left.forwardslash.chevron.right"
+        case .ssh: return "terminal"
+        case .atlasPWA: return "book.closed"
+        case .privateBrowser: return "eye.slash"
+        case .browser: return "globe"
         }
     }
 }

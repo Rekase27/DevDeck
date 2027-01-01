@@ -1,16 +1,33 @@
 import SwiftUI
 
+/// Calm, monochrome-first iPadOS dark palette inspired by Apple Pro apps, Linear, and ATLAS.
+/// Avoids competing neon accents so code, notes, and web content stay the primary focus.
 enum DevDeckPalette {
-    static let bg = Color(red: 0.043, green: 0.063, blue: 0.125)            // #0B1020
-    static let surface = Color(red: 0.075, green: 0.106, blue: 0.180)       // #131B2E
-    static let surfaceElevated = Color(red: 0.102, green: 0.145, blue: 0.251) // #1A2540
-    static let border = Color(red: 0.141, green: 0.188, blue: 0.302)        // #24304D
-    static let textPrimary = Color(red: 0.973, green: 0.980, blue: 0.988)   // #F8FAFC
-    static let textMuted = Color(red: 0.580, green: 0.639, blue: 0.722)     // #94A3B8
-    static let sky = Color(red: 0.220, green: 0.741, blue: 0.973)           // #38BDF8
-    static let violet = Color(red: 0.655, green: 0.545, blue: 0.980)        // #A78BFA
-    static let emerald = Color(red: 0.204, green: 0.827, blue: 0.600)       // #34D399
-    static let amber = Color(red: 0.984, green: 0.749, blue: 0.141)         // #FBBF24
-    static let rose = Color(red: 0.984, green: 0.443, blue: 0.522)          // #FB7185
-    static let teal = Color(red: 0.176, green: 0.831, blue: 0.749)          // #2DD4BF
+    // Surfaces
+    static let bg = Color(red: 0.059, green: 0.067, blue: 0.082)              // #0F1115
+    static let surface = Color(red: 0.086, green: 0.098, blue: 0.122)         // #16191F
+    static let surfaceElevated = Color(red: 0.118, green: 0.133, blue: 0.169) // #1E222B
+    static let surfaceHover = Color(red: 0.149, green: 0.169, blue: 0.212)    // #262B36
+    static let border = Color.white.opacity(0.08)
+    static let borderStrong = Color.white.opacity(0.14)
+
+    // Typography
+    static let textPrimary = Color(red: 0.953, green: 0.957, blue: 0.965)     // #F3F4F6
+    static let textSecondary = Color(red: 0.612, green: 0.639, blue: 0.686)   // #9CA3AF
+    static let textMuted = Color(red: 0.451, green: 0.482, blue: 0.541)       // #737B8A
+
+    // Single primary accent + restrained semantic statuses
+    static let accent = Color(red: 0.231, green: 0.510, blue: 0.965)          // #3B82F6
+    static let accentSoft = Color(red: 0.231, green: 0.510, blue: 0.965).opacity(0.16)
+    static let success = Color(red: 0.133, green: 0.773, blue: 0.369)         // #22C55E
+    static let warning = Color(red: 0.961, green: 0.620, blue: 0.043)         // #F59E0B
+    static let danger = Color(red: 0.937, green: 0.267, blue: 0.267)          // #EF4444
+
+    // Compatibility aliases so existing callers remain clean
+    static let sky = accent
+    static let emerald = success
+    static let amber = warning
+    static let rose = danger
+    static let teal = accent
+    static let violet = accent
 }
