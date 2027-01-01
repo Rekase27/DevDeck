@@ -51,9 +51,10 @@ final class WebViewPool: NSObject {
 
         let webView = WKWebView(frame: .zero, configuration: config)
         webView.navigationDelegate = coordinator
+        webView.uiDelegate = coordinator
         webView.allowsBackForwardNavigationGestures = (tabType == .browser || tabType == .privateBrowser)
         webView.isOpaque = false
-        webView.backgroundColor = UIColor(red: 0.043, green: 0.063, blue: 0.125, alpha: 1.0)
+        webView.backgroundColor = UIColor(red: 0.059, green: 0.067, blue: 0.082, alpha: 1.0)
         if #available(iOS 16.4, *) {
             webView.isInspectable = true
         }
@@ -117,7 +118,7 @@ final class WebViewPool: NSObject {
 }
 
 @MainActor
-private final class TabWebViewCoordinator: NSObject, WKNavigationDelegate, WKScriptMessageHandler {
+private final class TabWebViewCoordinator: NSObject, WKNavigationDelegate, WKUIDelegate, WKScriptMessageHandler {
     let tabId: String
     weak var pool: WebViewPool?
 
@@ -128,6 +129,18 @@ private final class TabWebViewCoordinator: NSObject, WKNavigationDelegate, WKScr
 
     func webView(_ webView: WKWebView, didFinish navigation: WKNavigation!) {
         pool?.onTitleOrUrlChanged?(tabId, webView.title, webView.url?.absoluteString)
+    }
+
+    func webView(
+        _ webView: WKWebView,
+        createWebViewWith configuration: WKWebViewConfiguration,
+        for navigationAction: WKNavigationAction,
+        windowFeatures: WKWindowFeatures
+    ) -> WKWebView? {
+        if navigationAction.targetFrame == nil {
+            webView.load(navigationAction.request)
+        }
+        return nil
     }
 
     func userContentController(_ userContentController: WKUserContentController, didReceive message: WKScriptMessage) {

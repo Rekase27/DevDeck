@@ -69,15 +69,32 @@ jobs:
         working-directory: apps/ios
         run: |
           if xcodebuild -project DevDeck.xcodeproj -list | grep -q "DevDeckTests"; then
-            SIM_NAME="$(xcrun simctl list devices available | grep -E 'iPad .* \(.*\)' | head -n 1 | sed -E 's/^[[:space:]]*([^()]+[^[:space:]])[[:space:]]+\(.*/\1/')"
-            if [ -z "$SIM_NAME" ]; then
-              SIM_NAME="$(xcrun simctl list devices available | grep -E 'iPhone .* \(.*\)' | head -n 1 | sed -E 's/^[[:space:]]*([^()]+[^[:space:]])[[:space:]]+\(.*/\1/')"
+            SIM_UDID="$(xcrun simctl list devices available -j | python3 -c '
+import json, sys
+data = json.load(sys.stdin)["devices"]
+ipad, iphone = None, None
+for runtime, devs in sorted(data.items(), reverse=True):
+    if "iOS" not in runtime:
+        continue
+    for d in devs:
+        if not d.get("isAvailable"):
+            continue
+        name = d.get("name", "")
+        if "iPad" in name and not ipad:
+            ipad = d["udid"]
+        elif "iPhone" in name and not iphone:
+            iphone = d["udid"]
+print(ipad or iphone or "")
+')"
+            if [ -z "$SIM_UDID" ]; then
+              echo "No available iOS simulator found."
+              exit 1
             fi
-            echo "Running tests on simulator: $SIM_NAME"
+            echo "Running tests on simulator UDID: $SIM_UDID"
             xcodebuild test \
               -project DevDeck.xcodeproj \
               -scheme DevDeck \
-              -destination "platform=iOS Simulator,name=$SIM_NAME" \
+              -destination "platform=iOS Simulator,id=$SIM_UDID" \
               CODE_SIGNING_ALLOWED=NO
           else
             echo "No DevDeckTests target yet; skipping simulator test step."

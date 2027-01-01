@@ -17,8 +17,8 @@ struct SSHTerminalTabView: UIViewRepresentable {
     func makeUIView(context: Context) -> TerminalView {
         let term = TerminalView(frame: .zero)
         term.terminalDelegate = context.coordinator
-        term.nativeBackgroundColor = UIColor(red: 0.035, green: 0.055, blue: 0.102, alpha: 1.0)
-        term.nativeForegroundColor = UIColor(red: 0.886, green: 0.910, blue: 0.941, alpha: 1.0)
+        term.nativeBackgroundColor = UIColor(red: 0.059, green: 0.067, blue: 0.082, alpha: 1.0)
+        term.nativeForegroundColor = UIColor(red: 0.953, green: 0.957, blue: 0.965, alpha: 1.0)
         term.font = UIFont.monospacedSystemFont(ofSize: 13, weight: .regular)
 
         DispatchQueue.main.async {
