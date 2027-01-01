@@ -36,6 +36,11 @@ final class DevDeckViewModel: ObservableObject {
     @Published var readerMarkdown: String?
     @Published var hostKeyPrompt: HostKeyPrompt?
     @Published var statusBanner: String?
+    @Published var showFindInPage: Bool = false
+    @Published var findQuery: String = ""
+    @Published var findMatchCount: Int = 0
+    @Published var attachAtlasNoteToContext: Bool = true
+    @Published var sshReconnectEpoch: [String: Int] = [:]
 
     let keychain = KeychainStore()
     let workspaceStore = WorkspaceStore()
@@ -51,6 +56,11 @@ final class DevDeckViewModel: ObservableObject {
 
     var activeTab: BrowserTab? {
         tabs.first(where: { $0.id == activeTabId }) ?? tabs.first
+    }
+
+    var isActiveTabBookmarked: Bool {
+        guard let url = activeTab?.url, !url.isEmpty else { return false }
+        return bookmarks.contains(where: { $0.url == url })
     }
 
     init() {
@@ -75,7 +85,7 @@ final class DevDeckViewModel: ObservableObject {
                 )
             )
         }
-        initial.append(BrowserTab(title: "Codespaces", url: "https://github.com/codespaces", type: .browser))
+        // Start on the calm Launchpad when no pinned ATLAS PWA is configured yet
         self.tabs = initial
         self.activeTabId = initial.first?.id
 
@@ -94,12 +104,17 @@ final class DevDeckViewModel: ObservableObject {
                let tab = self.tabs.first(where: { $0.id == tabId }),
                tab.type != .privateBrowser {
                 let item = HistoryItem(title: title ?? url, url: url, visitedAtIso: ISO8601DateFormatter().string(from: Date()))
-                self.history = Array(([item] + self.history).prefix(100))
+                self.history = Array(([item] + self.history.filter { $0.url != url }).prefix(100))
+                self.persist()
             }
         }
 
         webViewPool.onBridgeMessage = { [weak self] _, rawJson in
             self?.handleBridgeMessage(rawJson)
+        }
+
+        webViewPool.onDownloadMessage = { [weak self] msg in
+            self?.statusBanner = msg
         }
 
         if hasGitHubToken {
@@ -212,21 +227,66 @@ final class DevDeckViewModel: ObservableObject {
             case .toggleAtlasDrawer: toggleSideDrawer(.atlas)
             case .toggleInspector: toggleSideDrawer(.inspector)
             case .toggleFullscreen: fullscreenIde.toggle()
+            case .toggleFindInPage:
+                showFindInPage.toggle()
+                if !showFindInPage { clearFindInPage() }
             }
         case .passThrough:
             break
         }
     }
 
-    func sendTouchKey(shortcutId: String, sshSequence: String) {
+    func sendTouchKey(shortcutId: String, sshSequence: String, literalText: String = "") {
         guard let tab = activeTab else { return }
         if tab.type == .ssh {
-            if !sshSequence.isEmpty {
-                sshSessions[tab.id]?.sendString(sshSequence)
+            let seq = !sshSequence.isEmpty ? sshSequence : literalText
+            if !seq.isEmpty {
+                sshSessions[tab.id]?.sendString(seq)
             }
-        } else {
+        } else if !literalText.isEmpty {
+            webViewPool.insertText(tabId: tab.id, text: literalText)
+        } else if !shortcutId.isEmpty {
             webViewPool.dispatchKeyboardShortcut(tabId: tab.id, shortcutId: shortcutId, platform: "apple")
         }
+    }
+
+    // MARK: - Bookmarks & Find on Page
+
+    func toggleBookmarkActiveTab() {
+        guard let tab = activeTab, !tab.url.isEmpty else { return }
+        if let idx = bookmarks.firstIndex(where: { $0.url == tab.url }) {
+            bookmarks.remove(at: idx)
+            statusBanner = "Removed bookmark."
+        } else {
+            bookmarks.insert(BookmarkItem(title: tab.title.isEmpty ? tab.url : tab.title, url: tab.url), at: 0)
+            statusBanner = "Bookmarked \(tab.title)."
+        }
+        persist()
+    }
+
+    func deleteBookmark(_ id: String) {
+        bookmarks.removeAll { $0.id == id }
+        persist()
+    }
+
+    func findInPage(_ query: String) {
+        findQuery = query
+        guard let tab = activeTab, tab.type != .ssh else { return }
+        let trimmed = query.trimmingCharacters(in: .whitespacesAndNewlines)
+        if trimmed.isEmpty {
+            clearFindInPage()
+            return
+        }
+        if let id = webViewPool.sendBridgeCommand(tabId: tab.id, command: "find.highlight", payload: ["query": trimmed]) {
+            pendingRequestKind[id] = "find"
+        }
+    }
+
+    func clearFindInPage() {
+        findQuery = ""
+        findMatchCount = 0
+        guard let tab = activeTab, tab.type != .ssh else { return }
+        webViewPool.sendBridgeCommand(tabId: tab.id, command: "find.clear")
     }
 
     // MARK: - Web Inspector & Bridge
@@ -359,16 +419,22 @@ final class DevDeckViewModel: ObservableObject {
         case "repl":
             inspector.lastReplOutput = result["value"] as? String ?? ""
         case "agent_bundle_copy", "agent_bundle_ai":
-            if let md = result["markdown"] as? String {
+            if var md = result["markdown"] as? String {
+                if attachAtlasNoteToContext, let notePath = atlasSelectedNotePath, !atlasSelectedNoteContent.isEmpty {
+                    let snippet = String(atlasSelectedNoteContent.prefix(4000))
+                    md += "\n\n## Linked ATLAS Note (`\(notePath)`)\n\(snippet)\n"
+                }
                 UIPasteboard.general.string = md
                 inspector.lastAgentBundle = md
                 if kind == "agent_bundle_ai" {
                     sideDrawer = .ai
-                    statusBanner = "Context copied! Paste directly into Claude Pro / ChatGPT Plus."
+                    statusBanner = "Context copied! Paste directly into Claude or ChatGPT."
                 } else {
-                    statusBanner = "Copied Agent debug packet to clipboard."
+                    statusBanner = "Copied page context to clipboard."
                 }
             }
+        case "find":
+            findMatchCount = result["matches"] as? Int ?? 0
         case "reader":
             readerMarkdown = result["markdown"] as? String ?? ""
         case "atlas_clip":
@@ -431,6 +497,41 @@ final class DevDeckViewModel: ObservableObject {
                 statusBanner = "Stop failed: \(error.localizedDescription)"
             }
         }
+    }
+
+    func createCodespace(ownerRepo: String) {
+        guard let token = keychain.githubToken else {
+            statusBanner = "Add a GitHub token in Settings first."
+            return
+        }
+        Task {
+            do {
+                let created = try await codespacesService.createCodespace(token: token, ownerRepo: ownerRepo)
+                refreshGitHubState()
+                statusBanner = "Created Codespace \(created.displayName)."
+            } catch {
+                statusBanner = "Create Codespace failed: \(error.localizedDescription)"
+            }
+        }
+    }
+
+    func deleteCodespace(_ name: String) {
+        guard let token = keychain.githubToken else { return }
+        Task {
+            do {
+                try await codespacesService.deleteCodespace(token: token, name: name)
+                codespaces.removeAll { $0.name == name }
+                statusBanner = "Deleted Codespace \(name)."
+            } catch {
+                statusBanner = "Delete failed: \(error.localizedDescription)"
+            }
+        }
+    }
+
+    func reconnectSshTab(_ tabId: String) {
+        sshSessions.removeValue(forKey: tabId)?.disconnect()
+        sshReconnectEpoch[tabId] = (sshReconnectEpoch[tabId] ?? 0) + 1
+        statusBanner = "Reconnecting SSH session..."
     }
 
     func addCustomServer(name: String, url: String) {

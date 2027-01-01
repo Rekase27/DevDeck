@@ -44,6 +44,14 @@ final class DevDeckTests: XCTestCase {
             .triggerShellAction(.newTab)
         )
         XCTAssertEqual(
+            KeyboardShortcutRouter.route(tabType: .browser, input: "f", modifiers: [.command]),
+            .triggerShellAction(.toggleFindInPage)
+        )
+        XCTAssertEqual(
+            KeyboardShortcutRouter.route(tabType: .remoteIDE, input: "f", modifiers: [.command]),
+            .forwardToWebBridge(shortcutId: "cmd+f", platform: "apple")
+        )
+        XCTAssertEqual(
             KeyboardShortcutRouter.route(tabType: .remoteIDE, input: "l", modifiers: [.command]),
             .triggerShellAction(.openOmnibar)
         )

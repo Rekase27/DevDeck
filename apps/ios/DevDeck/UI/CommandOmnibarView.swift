@@ -141,6 +141,69 @@ struct CommandOmnibarView: View {
                             }
                         }
                     }
+                    let matchingBookmarks = viewModel.bookmarks.filter {
+                        needle.isEmpty || $0.title.lowercased().contains(needle) || $0.url.lowercased().contains(needle)
+                    }
+                    if !matchingBookmarks.isEmpty {
+                        Section("Bookmarks") {
+                            ForEach(matchingBookmarks) { item in
+                                Button {
+                                    viewModel.navigateActiveTab(item.url)
+                                    dismiss()
+                                } label: {
+                                    HStack(spacing: 10) {
+                                        Image(systemName: "star.fill")
+                                            .foregroundStyle(DevDeckPalette.warning)
+                                            .frame(width: 20)
+                                        VStack(alignment: .leading, spacing: 2) {
+                                            Text(item.title)
+                                                .font(.subheadline.weight(.medium))
+                                                .foregroundStyle(DevDeckPalette.textPrimary)
+                                            Text(item.url)
+                                                .font(.caption)
+                                                .foregroundStyle(DevDeckPalette.textMuted)
+                                                .lineLimit(1)
+                                        }
+                                    }
+                                }
+                            }
+                            .onDelete { offsets in
+                                for idx in offsets { viewModel.deleteBookmark(matchingBookmarks[idx].id) }
+                            }
+                        }
+                    }
+
+                    let matchingHistory = Array(
+                        viewModel.history
+                            .filter { needle.isEmpty || $0.title.lowercased().contains(needle) || $0.url.lowercased().contains(needle) }
+                            .prefix(12)
+                    )
+                    if !matchingHistory.isEmpty {
+                        Section("Recent History") {
+                            ForEach(matchingHistory) { item in
+                                Button {
+                                    viewModel.navigateActiveTab(item.url)
+                                    dismiss()
+                                } label: {
+                                    HStack(spacing: 10) {
+                                        Image(systemName: "clock")
+                                            .foregroundStyle(DevDeckPalette.textMuted)
+                                            .frame(width: 20)
+                                        VStack(alignment: .leading, spacing: 2) {
+                                            Text(item.title)
+                                                .font(.subheadline)
+                                                .foregroundStyle(DevDeckPalette.textPrimary)
+                                                .lineLimit(1)
+                                            Text(item.url)
+                                                .font(.caption)
+                                                .foregroundStyle(DevDeckPalette.textMuted)
+                                                .lineLimit(1)
+                                        }
+                                    }
+                                }
+                            }
+                        }
+                    }
                 }
                 .listStyle(.insetGrouped)
                 .scrollContentBackground(.hidden)

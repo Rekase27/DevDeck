@@ -89,6 +89,32 @@ final class CodespacesService {
         guard (200...299).contains(status) else { throw GitHubServiceError.invalidResponse(status) }
     }
 
+    func createCodespace(token: String, ownerRepo: String) async throws -> CodespaceInfo {
+        struct CreatedItem: Decodable {
+            struct Repo: Decodable { let full_name: String }
+            let name: String
+            let display_name: String?
+            let state: String?
+            let web_url: String?
+            let repository: Repo?
+        }
+        let cleaned = ownerRepo.trimmingCharacters(in: .whitespacesAndNewlines)
+        let parts = cleaned.split(separator: "/")
+        guard parts.count == 2 else { throw GitHubServiceError.invalidURL }
+        let req = try makeRequest("/repos/\(parts[0])/\(parts[1])/codespaces", token: token, method: "POST", body: Data("{}".utf8))
+        let (data, res) = try await session.data(for: req)
+        let status = (res as? HTTPURLResponse)?.statusCode ?? 0
+        guard (200...299).contains(status) else { throw GitHubServiceError.invalidResponse(status) }
+        let item = try JSONDecoder().decode(CreatedItem.self, from: data)
+        return CodespaceInfo(
+            name: item.name,
+            displayName: (item.display_name?.isEmpty == false ? item.display_name! : item.name),
+            repository: item.repository?.full_name ?? cleaned,
+            state: item.state ?? "Queued",
+            webUrl: item.web_url ?? ""
+        )
+    }
+
     func deleteCodespace(token: String, name: String) async throws {
         let req = try makeRequest("/user/codespaces/\(name)", token: token, method: "DELETE")
         let (_, res) = try await session.data(for: req)

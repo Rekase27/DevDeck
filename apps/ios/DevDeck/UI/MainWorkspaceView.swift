@@ -118,6 +118,11 @@ struct MainWorkspaceView: View {
                 Divider().overlay(DevDeckPalette.border)
             }
 
+            if viewModel.showFindInPage {
+                findInPageBar
+                Divider().overlay(DevDeckPalette.border)
+            }
+
             if let banner = viewModel.statusBanner {
                 statusToast(banner)
             }
@@ -125,24 +130,42 @@ struct MainWorkspaceView: View {
             HStack(spacing: 0) {
                 ZStack(alignment: .topTrailing) {
                     activeTabContent
-                    if viewModel.fullscreenIde {
-                        Button {
-                            withAnimation(.easeOut(duration: 0.18)) {
-                                viewModel.fullscreenIde = false
+                    HStack(spacing: 8) {
+                        if let tab = viewModel.activeTab, tab.type == .ssh {
+                            Button {
+                                viewModel.reconnectSshTab(tab.id)
+                            } label: {
+                                Label("Reconnect", systemImage: "arrow.triangle.2.circlepath")
+                                    .font(.caption.weight(.medium))
+                                    .foregroundStyle(DevDeckPalette.textPrimary)
+                                    .padding(.horizontal, 10)
+                                    .padding(.vertical, 6)
+                                    .background(DevDeckPalette.surfaceElevated.opacity(0.92))
+                                    .clipShape(Capsule())
+                                    .overlay(Capsule().stroke(DevDeckPalette.borderStrong, lineWidth: 1))
                             }
-                        } label: {
-                            Label("Exit Focus", systemImage: "arrow.down.right.and.arrow.up.left")
-                                .font(.caption.weight(.medium))
-                                .foregroundStyle(DevDeckPalette.textPrimary)
-                                .padding(.horizontal, 10)
-                                .padding(.vertical, 6)
-                                .background(DevDeckPalette.surfaceElevated.opacity(0.92))
-                                .clipShape(Capsule())
-                                .overlay(Capsule().stroke(DevDeckPalette.borderStrong, lineWidth: 1))
+                            .buttonStyle(.plain)
                         }
-                        .buttonStyle(.plain)
-                        .padding(12)
+
+                        if viewModel.fullscreenIde {
+                            Button {
+                                withAnimation(.easeOut(duration: 0.18)) {
+                                    viewModel.fullscreenIde = false
+                                }
+                            } label: {
+                                Label("Exit Focus", systemImage: "arrow.down.right.and.arrow.up.left")
+                                    .font(.caption.weight(.medium))
+                                    .foregroundStyle(DevDeckPalette.textPrimary)
+                                    .padding(.horizontal, 10)
+                                    .padding(.vertical, 6)
+                                    .background(DevDeckPalette.surfaceElevated.opacity(0.92))
+                                    .clipShape(Capsule())
+                                    .overlay(Capsule().stroke(DevDeckPalette.borderStrong, lineWidth: 1))
+                            }
+                            .buttonStyle(.plain)
+                        }
                     }
+                    .padding(12)
                 }
                 .frame(maxWidth: .infinity, maxHeight: .infinity)
 
@@ -157,8 +180,8 @@ struct MainWorkspaceView: View {
             if viewModel.showTouchBar, let type = viewModel.activeTab?.type, (type == .remoteIDE || type == .ssh) {
                 Divider().overlay(DevDeckPalette.border)
                 TouchCodingBar(
-                    onKey: { shortcut, sshSeq in
-                        viewModel.sendTouchKey(shortcutId: shortcut, sshSequence: sshSeq)
+                    onKey: { shortcut, sshSeq, literalText in
+                        viewModel.sendTouchKey(shortcutId: shortcut, sshSequence: sshSeq, literalText: literalText)
                     },
                     onDismiss: {
                         withAnimation(.easeOut(duration: 0.15)) {
@@ -196,6 +219,31 @@ struct MainWorkspaceView: View {
                 )
             }
             .buttonStyle(.plain)
+
+            // Quiet Back / Forward for active web tabs
+            if let tab = viewModel.activeTab, tab.type != .ssh, isRegularWidth {
+                HStack(spacing: 2) {
+                    Button {
+                        viewModel.webViewPool.goBack(tabId: tab.id)
+                    } label: {
+                        Image(systemName: "chevron.left")
+                            .font(.system(size: 12, weight: .medium))
+                            .foregroundStyle(DevDeckPalette.textSecondary)
+                            .frame(width: 26, height: 28)
+                    }
+                    .buttonStyle(.plain)
+
+                    Button {
+                        viewModel.webViewPool.goForward(tabId: tab.id)
+                    } label: {
+                        Image(systemName: "chevron.right")
+                            .font(.system(size: 12, weight: .medium))
+                            .foregroundStyle(DevDeckPalette.textSecondary)
+                            .frame(width: 26, height: 28)
+                    }
+                    .buttonStyle(.plain)
+                }
+            }
 
             // Compact inline tabs
             ScrollView(.horizontal, showsIndicators: false) {
@@ -275,6 +323,22 @@ struct MainWorkspaceView: View {
                     }
                 } label: {
                     Label("Reload Page", systemImage: "arrow.clockwise")
+                }
+
+                Button {
+                    viewModel.toggleBookmarkActiveTab()
+                } label: {
+                    Label(
+                        viewModel.isActiveTabBookmarked ? "Remove Bookmark" : "Bookmark Page",
+                        systemImage: viewModel.isActiveTabBookmarked ? "star.fill" : "star"
+                    )
+                }
+
+                Button {
+                    viewModel.showFindInPage.toggle()
+                    if !viewModel.showFindInPage { viewModel.clearFindInPage() }
+                } label: {
+                    Label("Find on Page (⌘F)", systemImage: "text.magnifyingglass")
                 }
 
                 Button {
@@ -418,6 +482,41 @@ struct MainWorkspaceView: View {
         .background(DevDeckPalette.surfaceElevated)
     }
 
+    private var findInPageBar: some View {
+        HStack(spacing: 10) {
+            Image(systemName: "text.magnifyingglass")
+                .font(.system(size: 12))
+                .foregroundStyle(DevDeckPalette.textMuted)
+
+            TextField("Find on page...", text: Binding(
+                get: { viewModel.findQuery },
+                set: { viewModel.findInPage($0) }
+            ))
+            .font(.subheadline)
+            .textInputAutocapitalization(.never)
+            .autocorrectionDisabled()
+            .submitLabel(.search)
+            .onSubmit { viewModel.findInPage(viewModel.findQuery) }
+
+            if !viewModel.findQuery.isEmpty {
+                Text("\(viewModel.findMatchCount) matches")
+                    .font(.caption.monospaced())
+                    .foregroundStyle(DevDeckPalette.textSecondary)
+            }
+
+            Button("Done") {
+                viewModel.showFindInPage = false
+                viewModel.clearFindInPage()
+            }
+            .font(.caption.weight(.medium))
+            .foregroundStyle(DevDeckPalette.accent)
+            .buttonStyle(.plain)
+        }
+        .padding(.horizontal, 14)
+        .padding(.vertical, 8)
+        .background(DevDeckPalette.surface)
+    }
+
     // MARK: - Active Tab Content & Calm Launchpad
 
     @ViewBuilder
@@ -431,7 +530,7 @@ struct MainWorkspaceView: View {
                     onSendBytes: viewModel.sendSshBytes,
                     onResize: viewModel.resizeSsh
                 )
-                .id(tab.id)
+                .id("\(tab.id)-\(viewModel.sshReconnectEpoch[tab.id] ?? 0)")
             } else {
                 let webView = viewModel.webViewPool.getOrCreate(tabId: tab.id, tabType: tab.type, initialUrl: tab.url)
                 KeyboardForwardingWebView(

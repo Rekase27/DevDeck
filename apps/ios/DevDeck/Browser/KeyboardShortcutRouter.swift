@@ -9,6 +9,7 @@ enum ShellAction: Equatable {
     case toggleAtlasDrawer
     case toggleInspector
     case toggleFullscreen
+    case toggleFindInPage
 }
 
 enum KeyRouteDecision: Equatable {
@@ -75,6 +76,7 @@ enum KeyboardShortcutRouter {
         if cmd && !shift && !alt {
             if key == "t" { return .triggerShellAction(.newTab) }
             if key == "w" { return .triggerShellAction(.closeTab) }
+            if key == "f" { return .triggerShellAction(.toggleFindInPage) }
         }
         return .passThrough
     }

@@ -4,10 +4,16 @@ import WebKit
 private struct PersistentAIWebView: UIViewRepresentable {
     let urlString: String
 
+    func makeCoordinator() -> Coordinator {
+        Coordinator()
+    }
+
     func makeUIView(context: Context) -> WKWebView {
         let config = WKWebViewConfiguration()
         config.websiteDataStore = .default()
+        config.allowsInlineMediaPlayback = true
         let wv = WKWebView(frame: .zero, configuration: config)
+        wv.uiDelegate = context.coordinator
         wv.isOpaque = false
         wv.backgroundColor = .clear
         if let url = URL(string: urlString) {
@@ -19,6 +25,22 @@ private struct PersistentAIWebView: UIViewRepresentable {
     func updateUIView(_ uiView: WKWebView, context: Context) {
         if uiView.url?.absoluteString.hasPrefix(urlString) != true, let url = URL(string: urlString) {
             uiView.load(URLRequest(url: url))
+        }
+    }
+
+    /// Handles OAuth / target=_blank popups (e.g. Sign in with Google / Apple on Claude or ChatGPT)
+    /// by loading the popup request inside the same WebView so login never stalls.
+    final class Coordinator: NSObject, WKUIDelegate {
+        func webView(
+            _ webView: WKWebView,
+            createWebViewWith configuration: WKWebViewConfiguration,
+            for navigationAction: WKNavigationAction,
+            windowFeatures: WKWindowFeatures
+        ) -> WKWebView? {
+            if navigationAction.targetFrame == nil {
+                webView.load(navigationAction.request)
+            }
+            return nil
         }
     }
 }
@@ -58,7 +80,7 @@ struct AISideDrawerView: View {
             }
             .pickerStyle(.segmented)
 
-            // One-tap context bundler with clear explanation
+            // One-tap context bundler with optional ATLAS note attachment
             VStack(alignment: .leading, spacing: 6) {
                 HStack(spacing: 8) {
                     Button {
@@ -85,9 +107,20 @@ struct AISideDrawerView: View {
                     }
                 }
 
-                Text("Copies URL, selection & console errors so you can paste straight into chat.")
-                    .font(.caption2)
-                    .foregroundStyle(DevDeckPalette.textMuted)
+                if let notePath = viewModel.atlasSelectedNotePath {
+                    Toggle(isOn: $viewModel.attachAtlasNoteToContext) {
+                        Text("Attach ATLAS note: \(notePath.split(separator: "/").last.map(String.init) ?? notePath)")
+                            .font(.caption2)
+                            .foregroundStyle(DevDeckPalette.textSecondary)
+                            .lineLimit(1)
+                    }
+                    .toggleStyle(.switch)
+                    .controlSize(.mini)
+                } else {
+                    Text("Copies URL, selection & console errors so you can paste straight into chat.")
+                        .font(.caption2)
+                        .foregroundStyle(DevDeckPalette.textMuted)
+                }
             }
 
             if viewModel.aiProvider == "optional_api" {

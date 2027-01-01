@@ -4,6 +4,8 @@ struct WorkspacesSheetView: View {
     @ObservedObject var viewModel: DevDeckViewModel
     @Environment(\.dismiss) private var dismiss
 
+    @State private var showAddCodespace = false
+    @State private var newCodespaceRepo = ""
     @State private var showAddServer = false
     @State private var showAddSsh = false
 
@@ -77,6 +79,25 @@ struct WorkspacesSheetView: View {
                             }
                             .buttonStyle(.borderedProminent)
                             .font(.caption)
+                        }
+                    }
+                    .onDelete { offsets in
+                        for idx in offsets { viewModel.deleteCodespace(viewModel.codespaces[idx].name) }
+                    }
+
+                    if viewModel.hasGitHubToken {
+                        DisclosureGroup("New Codespace", isExpanded: $showAddCodespace) {
+                            TextField("Repository (owner/repo)", text: $newCodespaceRepo)
+                                .textInputAutocapitalization(.never)
+                                .autocorrectionDisabled()
+                            Button("Create Codespace") {
+                                guard !newCodespaceRepo.isEmpty else { return }
+                                viewModel.createCodespace(ownerRepo: newCodespaceRepo)
+                                newCodespaceRepo = ""
+                                showAddCodespace = false
+                            }
+                            .buttonStyle(.borderedProminent)
+                            .disabled(newCodespaceRepo.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty)
                         }
                     }
                 } header: {

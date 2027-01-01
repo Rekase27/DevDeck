@@ -79,6 +79,8 @@ jobs:
               -project DevDeck.xcodeproj \
               -scheme DevDeck \
               -destination "platform=iOS Simulator,id=$SIM_UDID" \
+              -skipPackagePluginValidation \
+              -skipMacroValidation \
               CODE_SIGNING_ALLOWED=NO
           else
             echo "No DevDeckTests target yet; skipping simulator test step."
@@ -93,6 +95,8 @@ jobs:
             -configuration Release \
             -sdk iphoneos \
             -derivedDataPath build/DerivedData \
+            -skipPackagePluginValidation \
+            -skipMacroValidation \
             CODE_SIGNING_ALLOWED=NO \
             CODE_SIGNING_REQUIRED=NO \
             CODE_SIGN_IDENTITY=""
