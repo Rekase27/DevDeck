@@ -50,7 +50,7 @@ enum KeyboardShortcutRouter {
             if ctrl && !cmd && !alt && key == "`" {
                 return .forwardToWebBridge(shortcutId: "ctrl+backtick", platform: "apple")
             }
-            if key == UIKeyCommand.inputEscape && !cmd && !alt {
+            if (input == UIKeyCommand.inputEscape || key == "\u{1B}") && !cmd && !alt {
                 return .forwardToWebBridge(shortcutId: "esc", platform: "apple")
             }
             if cmd && !alt {
