@@ -69,15 +69,18 @@ jobs:
         working-directory: apps/ios
         run: |
           if xcodebuild -project DevDeck.xcodeproj -list | grep -q "DevDeckTests"; then
-            SIM_NAME="$(xcrun simctl list devices available | grep -E 'iPad .* \(.*\)' | head -n 1 | sed -E 's/^[[:space:]]*([^()]+[^[:space:]])[[:space:]]+\(.*/\1/')"
-            if [ -z "$SIM_NAME" ]; then
-              SIM_NAME="$(xcrun simctl list devices available | grep -E 'iPhone .* \(.*\)' | head -n 1 | sed -E 's/^[[:space:]]*([^()]+[^[:space:]])[[:space:]]+\(.*/\1/')"
+            SIM_UDID="$(xcrun simctl list devices available -j | jq -r '[.devices | to_entries | sort_by(.key) | reverse[] | select(.key | contains("iOS")) | .value[] | select(.isAvailable == true)] | (map(select(.name | contains("iPad"))) + map(select(.name | contains("iPhone"))))[0].udid // empty')"
+            if [ -z "$SIM_UDID" ]; then
+              echo "No available iOS simulator found."
+              exit 1
             fi
-            echo "Running tests on simulator: $SIM_NAME"
+            echo "Running tests on simulator UDID: $SIM_UDID"
             xcodebuild test \
               -project DevDeck.xcodeproj \
               -scheme DevDeck \
-              -destination "platform=iOS Simulator,name=$SIM_NAME" \
+              -destination "platform=iOS Simulator,id=$SIM_UDID" \
+              -skipPackagePluginValidation \
+              -skipMacroValidation \
               CODE_SIGNING_ALLOWED=NO
           else
             echo "No DevDeckTests target yet; skipping simulator test step."
@@ -92,6 +95,8 @@ jobs:
             -configuration Release \
             -sdk iphoneos \
             -derivedDataPath build/DerivedData \
+            -skipPackagePluginValidation \
+            -skipMacroValidation \
             CODE_SIGNING_ALLOWED=NO \
             CODE_SIGNING_REQUIRED=NO \
             CODE_SIGN_IDENTITY=""
